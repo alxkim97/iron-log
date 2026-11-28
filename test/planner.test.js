@@ -147,3 +147,22 @@ test('easeBack only after 4+ days off and never drops below 2 sets', () => {
   assert.deepEqual(out.map(e => e.sets), [2, 2])
   assert.match(out[1].notes, /^x · Easing back/)
 })
+
+test('pickDay tells A/B days on the same program apart by title', () => {
+  const days = [{ name: 'Full body A', program: 'Full', dow: null }, { name: 'Full body B', program: 'Full', dow: null }]
+  assert.equal(pickDay(days, [], { today: '2026-11-29', todayDow: 0, daysBetween: dayDiff }).name, 'Full body A')
+  const s1 = [{ date: '2026-11-29', program: 'Full', title: 'Full body A' }]
+  assert.equal(pickDay(days, s1, { today: '2026-12-01', todayDow: 2, daysBetween: dayDiff }).name, 'Full body B')
+  const s2 = [...s1, { date: '2026-12-01', program: 'Full', title: 'Full body B' }]
+  assert.equal(pickDay(days, s2, { today: '2026-12-03', todayDow: 4, daysBetween: dayDiff }).name, 'Full body A')
+})
+
+import { AB_ROUTINE } from '../src/routine.js'
+import { DEFAULT_LIBRARY, PROGRAMS } from '../src/model.js'
+test('A/B routine only uses library exercises and a known program', () => {
+  const names = new Set(DEFAULT_LIBRARY.map(e => e.name))
+  for (const d of AB_ROUTINE.days) {
+    assert.ok(PROGRAMS.includes(d.program))
+    for (const e of d.exercises) assert.ok(names.has(e.name), e.name)
+  }
+})

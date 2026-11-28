@@ -1,7 +1,7 @@
 import { esc, icon, openModal, confirmBox, toast, seg } from '../ui.js'
 import { state, routine, setRoutine, lastFor, isCardio, planContext, gymEquipment, setPrefs, sortedSessions, gyms, activeGym } from '../store.js'
 import { gymChips } from './gyms.js'
-import { cloneRoutine, sortedDays, DEFAULT_ROUTINE } from '../routine.js'
+import { cloneRoutine, sortedDays, DEFAULT_ROUTINE, AB_ROUTINE } from '../routine.js'
 import { PROGRAMS, programColor, fmtSet } from '../model.js'
 import { EQUIPMENT, buildPlan, exercisesThatFit } from '../planner.js'
 import { exThumb } from '../components.js'
@@ -16,7 +16,7 @@ export function renderRoutine() {
   return `
     <div class="routine">
       <p class="muted">Your week. <b>Start</b> fills the workout with these exercises and last time's numbers.${state.prefsCloud ? '' : ' <span class="warn-text">Saved on this device only until iron_prefs is set up (Settings).</span>'}</p>
-      <button class="btn soft plan-btn" data-act="plan-build">${icon('dumbbell', 16)} Build a plan from my equipment</button>
+      <div class="row-gap"><button class="btn soft plan-btn" data-act="plan-build">${icon('dumbbell', 16)} Build a plan from my equipment</button><button class="btn soft plan-btn" data-act="routine-ab">${icon('dumbbell', 16)} Load the A/B rotation</button></div>
       <div class="day-grid">
         ${days.map(d => `
           <section class="card day-card${d.dow === t ? ' is-today' : ''}" style="--c:${programColor(d.program)}">
@@ -112,6 +112,15 @@ export function planBuilder(rerender) {
     }
   })
   draw()
+}
+
+// The Playbook's full-body A/B rotation, with undo.
+export async function loadAB(rerender) {
+  if (!(await confirmBox('Replace your routine with the full-body A/B rotation? Two days, no fixed weekdays — Start picks whichever was done longest ago. You can undo right after.', { ok: 'Load A/B', danger: false }))) return
+  const prev = cloneRoutine(routine())
+  setRoutine(cloneRoutine(AB_ROUTINE))
+  rerender()
+  toast('A/B rotation loaded', { label: 'Undo', run: () => { setRoutine(prev); rerender() } })
 }
 
 export async function resetRoutine(rerender) {

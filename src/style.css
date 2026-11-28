@@ -29,7 +29,7 @@
   --gold: #d99a00;
   --chart-1: #ea580c;
   --chart-2: #2563eb;
-  --p-push: #f43f5e; --p-pull: #3b82f6; --p-legs: #10b981; --p-upper: #8b5cf6; --p-arms: #f59e0b; --p-cardio: #06b6d4; --p-other: #94a3b8;
+  --p-push: #f43f5e; --p-pull: #3b82f6; --p-legs: #10b981; --p-upper: #8b5cf6; --p-arms: #f59e0b; --p-full: #84cc16; --p-cardio: #06b6d4; --p-other: #94a3b8;
   --shadow-sm: 0 1px 2px rgba(60, 30, 10, .06), 0 1px 1px rgba(60, 30, 10, .03);
   --shadow-md: 0 8px 24px rgba(60, 30, 10, .10), 0 2px 6px rgba(60, 30, 10, .05);
   --shadow-lg: 0 24px 64px rgba(60, 30, 10, .20), 0 4px 12px rgba(60, 30, 10, .08);
@@ -60,7 +60,7 @@
     --amber-weak: #3a2a10;
     --gold: #ffc53d;
     --chart-2: #3b82f6;
-    --p-legs: #059669; --p-arms: #d97706; --p-cardio: #0891b2; --p-other: #64748b;
+    --p-legs: #059669; --p-arms: #d97706; --p-full: #65a30d; --p-cardio: #0891b2; --p-other: #64748b;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
     --shadow-md: 0 8px 24px rgba(0, 0, 0, .35);
     --shadow-lg: 0 24px 64px rgba(0, 0, 0, .55);
@@ -90,7 +90,7 @@
   --amber-weak: #3a2a10;
   --gold: #ffc53d;
   --chart-2: #3b82f6;
-  --p-legs: #059669; --p-arms: #d97706; --p-cardio: #0891b2; --p-other: #64748b;
+  --p-legs: #059669; --p-arms: #d97706; --p-full: #65a30d; --p-cardio: #0891b2; --p-other: #64748b;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, .35);
   --shadow-lg: 0 24px 64px rgba(0, 0, 0, .55);

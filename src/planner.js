@@ -97,6 +97,7 @@ function prescription(entry, slot, maintain) {
 // well-known isolation move; ties then go to whichever was done more.
 // `avoid` (same day type earlier in the week) costs more than `week`
 // (used on any other day) — repeats are allowed, just not preferred.
+const bw = e => norm(e.equipment) === 'bodyweight' ? 1 : 0
 function pick(muscle, slot, { pool, used, avoid, week, familiarity }) {
   let best = null, bestScore = -Infinity, bestFam = 0
   for (const e of pool) {
@@ -107,7 +108,10 @@ function pick(muscle, slot, { pool, used, avoid, week, familiarity }) {
       + (/anchor/i.test(e.notes || '') ? 1 : 0)
       - (avoid.has(norm(e.name)) ? 2 : 0)
       - (week.has(norm(e.name)) ? 0.5 : 0)
-    if (score > bestScore || (score === bestScore && (fam > bestFam || (fam === bestFam && e.name < best.name)))) {
+    // Ties: more familiar, then loaded over bodyweight (a Nordic curl shouldn't
+    // beat a leg curl machine on the alphabet), then by name.
+    const tie = () => fam > bestFam || (fam === bestFam && (bw(e) < bw(best) || (bw(e) === bw(best) && e.name < best.name)))
+    if (score > bestScore || (score === bestScore && tie())) {
       best = e; bestScore = score; bestFam = fam
     }
   }
@@ -221,11 +225,17 @@ export function holidaySession({ equipment, minutes, library, familiarity = () =
 // program has gone longest without a session wins (never done = longest), so
 // a week lost to illness resumes at the day that was missed first instead
 // of jumping to whatever today's weekday says. Today's scheduled day gets a
-// small bonus to break ties. `sessions` = [{ date, program }].
+// small bonus to break ties. `sessions` = [{ date, program, title }].
+// A session belongs to a day by its title (the day's name); when only one
+// day uses a program, the program counts too (older sessions, renamed days).
+// Two days on the same program (A/B rotation) are told apart by title alone.
 export function pickDay(days, sessions, { today, todayDow, daysBetween }) {
   let best = null, bestScore = -Infinity
+  const lc = v => String(v || '').trim().toLowerCase()
   for (const d of days) {
-    const last = sessions.filter(s => s.program === d.program).map(s => s.date).sort().pop()
+    const uniqueProgram = days.filter(x => x.program === d.program).length === 1
+    const mine = s => (d.name && lc(s.title) === lc(d.name)) || (uniqueProgram && s.program === d.program)
+    const last = sessions.filter(mine).map(s => s.date).sort().pop()
     const since = last ? daysBetween(last, today) : 30
     const score = since + (d.dow === todayDow ? 1.5 : 0)
     if (score > bestScore) { best = d; bestScore = score }

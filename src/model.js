@@ -3,7 +3,7 @@
 
 // Colours are theme tokens (--p-push …) with separate light/dark steps,
 // validated with the dataviz palette checker.
-export const PROGRAMS = ['Push', 'Pull', 'Legs', 'Upper', 'Arms', 'Cardio', 'Other']
+export const PROGRAMS = ['Push', 'Pull', 'Legs', 'Upper', 'Arms', 'Full', 'Cardio', 'Other']
 export const programColor = k => `var(--p-${PROGRAMS.includes(k) ? k.toLowerCase() : 'other'})`
 
 // Weekly working-set targets per muscle (v1's science-based numbers).
@@ -71,9 +71,12 @@ export const DEFAULT_LIBRARY = [
   L('Squat (Dumbbell)', 'Quads', ['Glutes'], 'Dumbbells'),
   L('Bodyweight Squat', 'Quads', ['Glutes'], 'Bodyweight'),
   L('Reverse Lunge', 'Quads', ['Glutes', 'Hamstrings'], 'Bodyweight', 'Each leg'),
+  L('Bulgarian Split Squat (Dumbbell)', 'Quads', ['Glutes'], 'Dumbbells', 'Each leg — rear foot on a bench'),
   L('Romanian Deadlift (Dumbbell)', 'Hamstrings', ['Glutes', 'Back'], 'Dumbbells'),
   L('Seated Leg Curl', 'Hamstrings', [], 'Machine'),
   L('Single-Leg RDL', 'Hamstrings', ['Glutes'], 'Bodyweight', 'Each leg'),
+  L('Lying Leg Curl (Dumbbell)', 'Hamstrings', [], 'Dumbbells', 'Face down on a bench, dumbbell between the feet'),
+  L('Nordic Curl (Negative)', 'Hamstrings', [], 'Bodyweight', 'Feet held down (pad, partner or Smith bar), lower yourself slowly'),
   L('Cable Glute Kickback', 'Glutes', ['Hamstrings'], 'Cable'),
   L('Hip Thrust (Smith Machine)', 'Glutes', ['Hamstrings'], 'Smith Machine'),
   L('Glute Bridge', 'Glutes', ['Hamstrings'], 'Bodyweight'),

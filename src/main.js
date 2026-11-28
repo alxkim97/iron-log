@@ -20,7 +20,7 @@ import { renderToday } from './views/today.js'
 import { renderHistory, historyTitle, openSessionDetail, openPhoto } from './views/history.js'
 import { renderProgress } from './views/progress.js'
 import { renderBody } from './views/body.js'
-import { renderRoutine, editDay, resetRoutine, planBuilder } from './views/routine.js'
+import { renderRoutine, editDay, resetRoutine, planBuilder, loadAB } from './views/routine.js'
 import { renderExercises, editExercise } from './views/exercises.js'
 import { renderSettings, syncLine, PREFS_SQL, PHOTOS_SQL } from './views/settings.js'
 import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen } from './workout.js'
@@ -478,6 +478,7 @@ root.addEventListener('click', async e => {
     case 'day-edit': return editDay(id, render)
     case 'day-new': return editDay(null, render)
     case 'routine-reset': return resetRoutine(render)
+    case 'routine-ab': return loadAB(render)
     case 'plan-build': return planBuilder(render)
     case 'day-adjust': return adjustSheet(el.dataset.day)
     case 'gym-edit': return editGym(value || null, render)
