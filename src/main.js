@@ -3,7 +3,7 @@ import { isConfigured } from './config.js'
 import { getSession, onAuthChange, signOut, isMissingTable } from './data.js'
 import {
   state, saveDevice, restoreCache, clearLocal, loadAll, flush, setOnChange, setPrefs, blobOp, routine, sortedSessions, achievements,
-  holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody,
+  holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody, todaysPlan,
 } from './store.js'
 import { editGym, gymChips } from './views/gyms.js'
 import { fitToTime, isMainEntry, exerciseMinutes, pickDay, easeBack, applyEaseBack } from './planner.js'
@@ -285,9 +285,15 @@ function timeSheet() {
   const eb = easeBack(gap)
   const rest = e => restFor(isMainEntry(e))
   const auto = pickDay(days, sortedSessions(), { today: today(), todayDow: dow(today()), daysBetween })
-  const v = { minutes: 45, dayId: auto?.id, ease: !!eb, mix: false }
+  const v = { minutes: 45, dayId: 'smart', ease: !!eb, mix: false }
   const m = openModal('', { wide: true })
   const plan = () => {
+    if (v.dayId === 'smart') {
+      const p = todaysPlan(Math.min(v.minutes, 75))
+      const day = { id: 'smart', name: "Today's plan", program: 'Full', exercises: p.exercises }
+      const base = applyEaseBack(p.exercises, v.ease ? eb : null)
+      return { day, base, fit: { exercises: base, minutes: p.minutes }, week: p.week, sets: p.sets }
+    }
     const mixOn = v.mix && v.minutes <= 30
     const day = mixOn ? { id: 'mix', name: 'Full-body mix', program: 'Other', exercises: quickFullBody(v.minutes, sortedSessions().length) } : (dayById(r, v.dayId) || days[0])
     const base = applyEaseBack(day.exercises, v.ease ? eb : null)
@@ -297,22 +303,25 @@ function timeSheet() {
     return { day, fit, base }
   }
   const draw = () => {
-    const { day, fit, base } = plan()
+    const { day, fit, base, week } = plan()
     const kept = new Set(fit.exercises)
+    const smart = day.id === 'smart'
     m.el.innerHTML = `
       <header class="modal-head"><h2>${icon('clock', 18)} How long do you have?</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body">
         ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>${gap} days since your last workout — ease back in (one set fewer, ~${eb.pct}% lighter)</span></label>` : ''}
         ${seg('tm-min', String(v.minutes), TIME_CHOICES)}
-        ${v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Full-body mix — a bit of every big muscle instead of squeezing one day</span></label>` : ''}
+        ${!smart && v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Full-body mix — a bit of every big muscle instead of squeezing one day</span></label>` : ''}
         <label class="setting-label">Workout</label>
         <div class="start-days">
+          <button type="button" class="start-day${smart ? ' today' : ''}" style="--c:${programColor('Full')}" data-t="day" data-id="smart"><b>Today's plan</b><span>Built from this week's sets and your time</span></button>
           ${days.map(d => `<button type="button" class="start-day${d.id === day.id ? ' today' : ''}" style="--c:${programColor(d.program)}" data-t="day" data-id="${esc(d.id)}"><b>${esc(d.name)}</b><span>${d.id === auto?.id ? 'Suggested — longest since done' : `${d.exercises.length} exercises`}</span></button>`).join('')}
         </div>
         <ol class="adj-list">
           ${base.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'skipped'}</em></li>`).join('')}
         </ol>
-        <p class="muted small">About ${fit.minutes} min with your rest timers. The least important exercises are dropped first.</p>
+        ${smart ? weekStrip(week) : ''}
+        <p class="muted small">${smart ? `About ${fit.minutes} min with your rest timers and supersets${v.minutes > 75 ? ' (capped: past ~75 min extra sets add little)' : ''}. Supersets: do one set of each, back and forth.` : `About ${fit.minutes} min with your rest timers. The least important exercises are dropped first.`}</p>
         <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">Pick manually</button></div>
         <div class="row-gap"><button type="button" class="btn ghost small" data-t="off" data-kind="sick">I'm sick today</button><button type="button" class="btn ghost small" data-t="off" data-kind="rest">Mark day off</button></div>
       </div>`
@@ -334,6 +343,15 @@ function timeSheet() {
     if (e.target.id === 'tm-mix') { v.mix = e.target.checked; draw() }
   })
   draw()
+}
+
+// Where each muscle stands this week, with today's plan added.
+function weekStrip(week) {
+  return `<div class="plan-week" aria-label="This week after today">${Object.entries(week).map(([m, w]) => {
+    const after = Math.round((w.done + w.today) * 10) / 10
+    const cls = after >= w.target ? 'ok' : after >= w.floor && after > 0 ? 'mid' : 'low'
+    return `<span class="pw ${cls}"><b>${esc(m)}</b><em>${after}/${w.target}${w.today ? ` <i>+${w.today}</i>` : ''}</em></span>`
+  }).join('')}</div><p class="muted small">Sets this week after today / weekly target. <i>+n</i> = today.</p>`
 }
 
 // ── Adjust a routine day: gym, time box, lagging-muscle swap ──
@@ -485,6 +503,8 @@ root.addEventListener('click', async e => {
     case 'gym-edit': return editGym(value || null, render)
     case 'gym-active': setActiveGym(value); return render()
     case 'rest-short': setPrefs({ restShort: Number(value) }); return render()
+    case 'planned': setPrefs({ plannedPerWeek: Number(value) }); return render()
+    case 'plan-targets-reset': setPrefs({ planTargets: {} }); toast('Targets reset'); return render()
     case 'measure-del': {
       const old = measurementsAt(date)
       setMeasurement(date, null); render()
@@ -531,6 +551,10 @@ root.addEventListener('click', async e => {
 root.addEventListener('change', e => {
   const act = e.target.dataset?.act
   if (act === 'sound' || act === 'wake') saveDevice({ [act]: e.target.checked })
+  if (act === 'plan-target') {
+    const n = Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0)))
+    setPrefs({ planTargets: { ...(state.prefs.planTargets || {}), [e.target.dataset.m]: n } })
+  }
   if (act === 'holiday') { setHoliday({ on: e.target.checked }); render() }
   if (act === 'notify') {
     if (!e.target.checked) { saveDevice({ notify: false, push: false }); return }

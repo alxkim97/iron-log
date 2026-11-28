@@ -1,9 +1,9 @@
 import { pushSupported, REST_PUSH_SQL } from '../restPush.js'
 import { esc, icon, seg } from '../ui.js'
-import { state, holiday } from '../store.js'
+import { state, holiday, plannedPerWeek, planTargets } from '../store.js'
 import { timeAgo } from '../dates.js'
 import { MUSCLES } from '../model.js'
-import { EQUIPMENT } from '../planner.js'
+import { EQUIPMENT, PLAN_MUSCLES, PLAN_TARGETS } from '../planner.js'
 import { gymsCard } from './gyms.js'
 import { claudeAccessCard } from '../claudeAccess.js'
 
@@ -81,6 +81,13 @@ export function renderSettings({ isPhone }) {
         ${seg('rest', String(state.prefs.restSecs ?? 90), [['90', '1:30'], ['120', '2:00'], ['150', '2:30'], ['180', '3:00'], ['0', 'Off']])}
         <label class="setting-label">Rest after other exercises</label>
         ${seg('rest-short', String(state.prefs.restShort ?? 90), [['45', '0:45'], ['60', '1:00'], ['75', '1:15'], ['90', '1:30'], ['120', '2:00'], ['0', 'Off']])}
+        <label class="setting-label">Sessions planned per week <span class="muted small">(Today's plan spreads the week's sets across these)</span></label>
+        ${seg('planned', String(plannedPerWeek()), ['2', '3', '4', '5', '6'].map(n => [n, n]))}
+        <details class="sql-box"><summary class="muted small">Weekly set targets per muscle</summary>
+          <div class="target-grid">${PLAN_MUSCLES.map(m => `<label for="pt-${m}"><span>${m}</span><input id="pt-${m}" type="number" min="0" max="30" step="1" inputmode="numeric" data-act="plan-target" data-m="${m}" value="${planTargets()[m] ?? PLAN_TARGETS[m]}"></label>`).join('')}</div>
+          <p class="muted small">Working sets per week; a muscle that only helps (triceps on bench) counts half. Today's plan fills these first, then up to target + 4 if there's time.</p>
+          <button class="btn ghost small" data-act="plan-targets-reset">Reset to defaults</button>
+        </details>
         <label class="toggle"><input type="checkbox" data-act="sound" ${d.sound ? 'checked' : ''}><span>Beep when rest is over</span></label>
         <label class="toggle"><input type="checkbox" data-act="notify" ${d.notify ? 'checked' : ''}><span>Notify when rest is over while the app is in the background</span></label>
         <p class="muted small">${pushSupported() ? 'On a phone the app pauses once you leave it, so the alert comes as a push from the server: run the SQL below once, turn this on, then send a test.' : 'Works in the PC app while it is minimised or behind other windows.'}</p>

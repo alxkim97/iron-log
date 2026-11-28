@@ -5,7 +5,7 @@ import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLE
 import { DEFAULT_ROUTINE, cloneRoutine } from './routine.js'
 import { today, addDays, weekStart, daysBetween, dow } from './dates.js'
 import { achievementDefs } from './achievements.js'
-import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY } from './planner.js'
+import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday } from './planner.js'
 
 const DEVICE_KEY = 'il_prefs'
 const CACHE_KEY = 'il_cache'
@@ -390,6 +390,29 @@ export function setOffDay(date, kind) {
   if (kind) all[date] = kind
   else delete all[date]
   setPrefs({ offDays: all })
+}
+
+// Today's plan (planner.js planToday) from this week's log, the minutes you
+// have, the active gym and the rest timers. Weeks run Sun–Sat.
+export const plannedPerWeek = () => state.prefs.plannedPerWeek ?? 4
+export const planTargets = () => state.prefs.planTargets || {}
+export function todaysPlan(minutes) {
+  const t = today(), from = weekStart(t)
+  const { ex } = D()
+  const near = sessionsBetween(addDays(t, -2), t)
+  const daysTrained = new Set(sessionsBetween(from, t).map(s => s.date)).size
+  return planToday({
+    minutes,
+    done: muscleSets(from, t),
+    recent: muscleSets(addDays(t, -2), t),
+    recentNames: new Set(near.flatMap(s => s.exercises.map(e => e.name.toLowerCase()))),
+    sessionsLeft: Math.max(1, plannedPerWeek() - daysTrained),
+    lastDone: n => { const r = ex.get(n); return r?.entries.length ? r.entries[r.entries.length - 1].date : '' },
+    library: library(),
+    equipment: gymEquipment(),
+    rest: { main: restFor(true) || 120, short: restFor(false) || 60 },
+    targets: planTargets(),
+  })
 }
 
 // A short full-body mix for a time-boxed day: balanced across muscles, 2 sets each.

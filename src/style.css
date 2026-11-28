@@ -1003,3 +1003,16 @@ button.tl-row:hover { background: var(--surface-2); }
 .sql-box { margin-top: 6px; }
 .sql-box summary { cursor: pointer; padding: 4px 0; }
 .sql-box[open] .sql { margin: 6px 0; }
+
+/* Today's plan: where each muscle stands this week (time popup) */
+.plan-week { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-top: 10px; }
+.plan-week .pw { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); font-size: .78rem; }
+.plan-week .pw b { font-weight: 600; }
+.plan-week .pw em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .85; }
+.plan-week .pw i { font-style: normal; color: var(--p-full); font-weight: 600; }
+.plan-week .pw.ok { border-color: var(--p-full); }
+.plan-week .pw.low { opacity: .7; border-style: dashed; }
+
+.target-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px 10px; margin: 8px 0; }
+.target-grid label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: .85rem; }
+.target-grid input { width: 4.2em; text-align: center; }
