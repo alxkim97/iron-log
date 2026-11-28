@@ -3,8 +3,10 @@
 import { state } from './store.js'
 import { clock } from './dates.js'
 import { icon } from './ui.js'
+import { pushSupported, pushRest, moveRest, cancelRest } from './restPush.js'
 
-let rest = null        // { endsAt, total }
+let rest = null        // { id, endsAt, total }
+const pushOn = () => state.device.push && state.device.notify && pushSupported()
 let ticker = null
 let audio = null
 let onEnd = () => {}
@@ -86,7 +88,8 @@ function restDone() {
 
 export function startRest(secs) {
   if (!secs) return
-  rest = { endsAt: Date.now() + secs * 1000, total: secs }
+  rest = { id: Date.now().toString(36), endsAt: Date.now() + secs * 1000, total: secs }
+  if (pushOn()) pushRest(rest.id, rest.endsAt).catch(e => console.warn('rest push', e))
   run()
 }
 export function restoreRest(r) {
@@ -98,10 +101,12 @@ export function adjustRest(delta) {
   rest.endsAt += delta * 1000
   rest.total = Math.max(1, rest.total + delta)
   if (rest.endsAt <= Date.now()) return stopRest()
+  if (pushOn() && rest.id) moveRest(rest.id, rest.endsAt)
   paint()
   onEnd(rest)
 }
 export function stopRest() {
+  if (rest && pushOn()) cancelRest()
   rest = null
   clearInterval(ticker); ticker = null
   paint()

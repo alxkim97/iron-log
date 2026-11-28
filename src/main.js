@@ -1,6 +1,6 @@
 import './style.css'
 import { isConfigured } from './config.js'
-import { getSession, onAuthChange, signOut } from './data.js'
+import { getSession, onAuthChange, signOut, isMissingTable } from './data.js'
 import {
   state, saveDevice, restoreCache, clearLocal, loadAll, flush, setOnChange, setPrefs, blobOp, routine, sortedSessions, achievements,
   holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody,
@@ -8,6 +8,7 @@ import {
 import { editGym, gymChips } from './views/gyms.js'
 import { fitToTime, isMainEntry, exerciseMinutes, pickDay, easeBack, applyEaseBack } from './planner.js'
 import { enableNotify } from './timer.js'
+import { pushSupported, enablePush, testPush, REST_PUSH_SQL } from './restPush.js'
 import { dayById } from './routine.js'
 import { today, addMonths, monthStart, clock, relDay, daysBetween, dow } from './dates.js'
 import { esc, icon, toast, closeTopModal, modalOpen, openModal, seg } from './ui.js'
@@ -518,6 +519,11 @@ root.addEventListener('click', async e => {
     case 'signout': await signOut(); return
     case 'copy-sql': navigator.clipboard.writeText(PREFS_SQL).then(() => toast('SQL copied')); return
     case 'reload': return load()
+    case 'copy-rest-sql': navigator.clipboard.writeText(REST_PUSH_SQL).then(() => toast('SQL copied')); return
+    case 'rest-test':
+      testPush().then(() => toast('Test sent — lock your phone now, it arrives in about 10 s'))
+        .catch(err => toast(isMissingTable(err) ? 'Run the rest-push SQL first (Settings → Workout)' : err.message || 'Push test failed'))
+      return
     case 'copy-photo-sql': navigator.clipboard.writeText(PHOTOS_SQL).then(() => toast('SQL copied')); return
   }
 })
@@ -527,10 +533,14 @@ root.addEventListener('change', e => {
   if (act === 'sound' || act === 'wake') saveDevice({ [act]: e.target.checked })
   if (act === 'holiday') { setHoliday({ on: e.target.checked }); render() }
   if (act === 'notify') {
-    if (!e.target.checked) { saveDevice({ notify: false }); return }
-    enableNotify().then(p => {
+    if (!e.target.checked) { saveDevice({ notify: false, push: false }); return }
+    enableNotify().then(async p => {
       saveDevice({ notify: p === 'granted' })
       if (p !== 'granted') toast(p === 'unsupported' ? "This browser can't show notifications" : 'Notifications are blocked — allow them in your browser or system settings')
+      else if (pushSupported()) {
+        try { await enablePush(); saveDevice({ push: true }); toast('Rest push on — send a test below') }
+        catch (err) { saveDevice({ push: false }); toast(err.message || 'Could not turn on push') }
+      }
       render()
     })
   }

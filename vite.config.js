@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => ({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        importScripts: ['push-sw.js'], // rest-over Web Push (public/push-sw.js)
       },
     }),
   ],

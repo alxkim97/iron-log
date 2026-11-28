@@ -1,3 +1,4 @@
+import { pushSupported, REST_PUSH_SQL } from '../restPush.js'
 import { esc, icon, seg } from '../ui.js'
 import { state, holiday } from '../store.js'
 import { timeAgo } from '../dates.js'
@@ -82,7 +83,9 @@ export function renderSettings({ isPhone }) {
         ${seg('rest-short', String(state.prefs.restShort ?? 90), [['45', '0:45'], ['60', '1:00'], ['75', '1:15'], ['90', '1:30'], ['120', '2:00'], ['0', 'Off']])}
         <label class="toggle"><input type="checkbox" data-act="sound" ${d.sound ? 'checked' : ''}><span>Beep when rest is over</span></label>
         <label class="toggle"><input type="checkbox" data-act="notify" ${d.notify ? 'checked' : ''}><span>Notify when rest is over while the app is in the background</span></label>
-        <p class="muted small">Works in the PC app and Android browsers. On iPhone the app pauses once you leave it, so keep it open on screen during rest.</p>
+        <p class="muted small">${pushSupported() ? 'On a phone the app pauses once you leave it, so the alert comes as a push from the server: run the SQL below once, turn this on, then send a test.' : 'Works in the PC app while it is minimised or behind other windows.'}</p>
+        ${pushSupported() && d.push ? '<div class="row-gap"><button class="btn soft small" data-act="rest-test">Send a test (then lock your phone)</button></div>' : ''}
+        ${pushSupported() ? `<details class="sql-box"><summary class="muted small">Rest-push SQL (run once in Supabase)</summary><pre class="sql">${esc(REST_PUSH_SQL)}</pre><button class="btn soft small" data-act="copy-rest-sql">Copy SQL</button></details>` : ''}
         <label class="toggle"><input type="checkbox" data-act="wake" ${d.wake ? 'checked' : ''}><span>Keep the screen on during a workout</span></label>
       </section>
 
