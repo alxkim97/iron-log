@@ -77,23 +77,23 @@ export function renderSettings({ isPhone }) {
 
       <section class="card">
         <header class="card-head"><h2>${icon('timer', 18)} Workout</h2></header>
-        <label class="setting-label">Rest after main lifts <span class="muted small">(squat, bench, rows marked as the day's main lift)</span></label>
+        <label class="setting-label">Rest: main lifts</label>
         ${seg('rest', String(state.prefs.restSecs ?? 90), [['90', '1:30'], ['120', '2:00'], ['150', '2:30'], ['180', '3:00'], ['0', 'Off']])}
-        <label class="setting-label">Rest after other exercises</label>
+        <label class="setting-label">Rest: other exercises</label>
         ${seg('rest-short', String(state.prefs.restShort ?? 90), [['45', '0:45'], ['60', '1:00'], ['75', '1:15'], ['90', '1:30'], ['120', '2:00'], ['0', 'Off']])}
-        <label class="setting-label">Sessions planned per week <span class="muted small">(Today's plan spreads the week's sets across these)</span></label>
+        <label class="setting-label">Workouts per week</label>
         ${seg('planned', String(plannedPerWeek()), ['2', '3', '4', '5', '6'].map(n => [n, n]))}
-        <details class="sql-box"><summary class="muted small">Weekly set targets per muscle</summary>
+        <details class="sql-box"><summary class="muted small">Weekly sets per muscle</summary>
           <div class="target-grid">${PLAN_MUSCLES.map(m => `<label for="pt-${m}"><span>${m}</span><input id="pt-${m}" type="number" min="0" max="30" step="1" inputmode="numeric" data-act="plan-target" data-m="${m}" value="${planTargets()[m] ?? PLAN_TARGETS[m]}"></label>`).join('')}</div>
-          <p class="muted small">Working sets per week; a muscle that only helps (triceps on bench) counts half. Today's plan fills these first, then up to target + 4 if there's time.</p>
+          <p class="muted small">Goal sets per week. Helping muscles count half (triceps on bench).</p>
           <button class="btn ghost small" data-act="plan-targets-reset">Reset to defaults</button>
         </details>
         <label class="toggle"><input type="checkbox" data-act="sound" ${d.sound ? 'checked' : ''}><span>Beep when rest is over</span></label>
-        <label class="toggle"><input type="checkbox" data-act="notify" ${d.notify ? 'checked' : ''}><span>Notify when rest is over while the app is in the background</span></label>
-        <p class="muted small">${pushSupported() ? 'On a phone the app pauses once you leave it, so the alert comes as a push from the server: run the SQL below once, turn this on, then send a test.' : 'Works in the PC app while it is minimised or behind other windows.'}</p>
-        ${pushSupported() && d.push ? '<div class="row-gap"><button class="btn soft small" data-act="rest-test">Send a test (then lock your phone)</button></div>' : ''}
-        ${pushSupported() ? `<details class="sql-box"><summary class="muted small">Rest-push SQL (run once in Supabase)</summary><pre class="sql">${esc(REST_PUSH_SQL)}</pre><button class="btn soft small" data-act="copy-rest-sql">Copy SQL</button></details>` : ''}
-        <label class="toggle"><input type="checkbox" data-act="wake" ${d.wake ? 'checked' : ''}><span>Keep the screen on during a workout</span></label>
+        <label class="toggle"><input type="checkbox" data-act="notify" ${d.notify ? 'checked' : ''}><span>Notify when rest is over</span></label>
+        <p class="muted small">${pushSupported() ? 'Works with the app closed.' : 'Works while the app is minimised.'}</p>
+        ${pushSupported() && d.push ? '<div class="row-gap"><button class="btn soft small" data-act="rest-test">Send test</button></div>' : ''}
+        ${pushSupported() ? `<details class="sql-box"><summary class="muted small">Setup SQL (once)</summary><pre class="sql">${esc(REST_PUSH_SQL)}</pre><button class="btn soft small" data-act="copy-rest-sql">Copy SQL</button></details>` : ''}
+        <label class="toggle"><input type="checkbox" data-act="wake" ${d.wake ? 'checked' : ''}><span>Keep screen on while training</span></label>
       </section>
 
       ${gymsCard()}

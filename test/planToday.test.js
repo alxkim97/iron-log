@@ -34,7 +34,7 @@ test('every plan fits its minutes and the 24-set cap', () => {
 
 test('a 20-minute day still starts with a main lift', () => {
   const p = planToday({ ...base, minutes: 20, sessionsLeft: 4 })
-  assert.match(p.exercises[0].notes, /Compound anchor/)
+  assert.match(p.exercises[0].notes, /Main lift/)
 })
 
 test('current schedule (4 × 20–30 min) clears every floor', () => {

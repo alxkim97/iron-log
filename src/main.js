@@ -276,7 +276,7 @@ function startSheet() {
 // (so a stretch off sick resumes where it left off), trims it to fit, and
 // eases the load after 4+ days away. Day chips override the pick.
 const TIME_CHOICES = [['20', '20 min'], ['30', '30 min'], ['45', '45 min'], ['60', '1 hour'], ['90', '1.5 h+']]
-function timeSheet() {
+function timeSheet(preDayId = null) {
   const r = routine()
   const days = sortedDays(r)
   if (!days.length) return startSheet()
@@ -285,7 +285,7 @@ function timeSheet() {
   const eb = easeBack(gap)
   const rest = e => restFor(isMainEntry(e))
   const auto = pickDay(days, sortedSessions(), { today: today(), todayDow: dow(today()), daysBetween })
-  const v = { minutes: 45, dayId: 'smart', ease: !!eb, mix: false }
+  const v = { minutes: 45, dayId: preDayId || 'smart', ease: !!eb, mix: false }
   const m = openModal('', { wide: true })
   const plan = () => {
     if (v.dayId === 'smart') {
@@ -309,21 +309,21 @@ function timeSheet() {
     m.el.innerHTML = `
       <header class="modal-head"><h2>${icon('clock', 18)} How long do you have?</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body">
-        ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>${gap} days since your last workout — ease back in (one set fewer, ~${eb.pct}% lighter)</span></label>` : ''}
+        ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>Back after ${gap} days: go easier (1 set less, ~${eb.pct}% lighter)</span></label>` : ''}
         ${seg('tm-min', String(v.minutes), TIME_CHOICES)}
-        ${!smart && v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Full-body mix — a bit of every big muscle instead of squeezing one day</span></label>` : ''}
+        ${!smart && v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Quick full-body mix instead</span></label>` : ''}
         <label class="setting-label">Workout</label>
         <div class="start-days">
-          <button type="button" class="start-day${smart ? ' today' : ''}" style="--c:${programColor('Full')}" data-t="day" data-id="smart"><b>Today's plan</b><span>Built from this week's sets and your time</span></button>
-          ${days.map(d => `<button type="button" class="start-day${d.id === day.id ? ' today' : ''}" style="--c:${programColor(d.program)}" data-t="day" data-id="${esc(d.id)}"><b>${esc(d.name)}</b><span>${d.id === auto?.id ? 'Suggested — longest since done' : `${d.exercises.length} exercises`}</span></button>`).join('')}
+          <button type="button" class="start-day${smart ? ' today' : ''}" style="--c:${programColor('Full')}" data-t="day" data-id="smart"><b>Today's plan</b><span>Made for your time</span></button>
+          ${days.map(d => `<button type="button" class="start-day${d.id === day.id ? ' today' : ''}" style="--c:${programColor(d.program)}" data-t="day" data-id="${esc(d.id)}"><b>${esc(d.name)}</b><span>${d.id === auto?.id ? 'Due next' : `${d.exercises.length} exercises`}</span></button>`).join('')}
         </div>
         <ol class="adj-list">
-          ${base.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'skipped'}</em></li>`).join('')}
+          ${base.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'no time'}</em></li>`).join('')}
         </ol>
         ${smart ? weekStrip(week) : ''}
-        <p class="muted small">${smart ? `About ${fit.minutes} min with your rest timers and supersets${v.minutes > 75 ? ' (capped: past ~75 min extra sets add little)' : ''}. Supersets: do one set of each, back and forth.` : `About ${fit.minutes} min with your rest timers. The least important exercises are dropped first.`}</p>
-        <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">Pick manually</button></div>
-        <div class="row-gap"><button type="button" class="btn ghost small" data-t="off" data-kind="sick">I'm sick today</button><button type="button" class="btn ghost small" data-t="off" data-kind="rest">Mark day off</button></div>
+        <p class="muted small">About ${fit.minutes} min.${smart && fit.exercises.some(x => /Pair with/.test(x.notes || '')) ? ' Paired exercises: alternate one set of each.' : ''}${!smart ? ' Less important exercises drop off first.' : ''}</p>
+        <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">More options</button></div>
+        <div class="row-gap"><button type="button" class="btn ghost small" data-t="off" data-kind="sick">Sick today</button><button type="button" class="btn ghost small" data-t="off" data-kind="rest">Rest day</button></div>
       </div>`
   }
   m.el.addEventListener('click', e => {
@@ -351,7 +351,7 @@ function weekStrip(week) {
     const after = Math.round((w.done + w.today) * 10) / 10
     const cls = after >= w.target ? 'ok' : after >= w.floor && after > 0 ? 'mid' : 'low'
     return `<span class="pw ${cls}"><b>${esc(m)}</b><em>${after}/${w.target}${w.today ? ` <i>+${w.today}</i>` : ''}</em></span>`
-  }).join('')}</div><p class="muted small">Sets this week after today / weekly target. <i>+n</i> = today.</p>`
+  }).join('')}</div><p class="muted small">This week: sets done / goal (<i>+today</i>)</p>`
 }
 
 // ── Adjust a routine day: gym, time box, lagging-muscle swap ──
@@ -380,7 +380,7 @@ function adjustSheet(dayId) {
         ${seg('adj-min', String(v.minutes), TIME_OPTIONS)}
         ${idea ? `<label class="toggle"><input type="checkbox" id="adj-swap" ${swapOn ? 'checked' : ''}><span>Swap ${esc(idea.out.name)} for ${esc(idea.in.name)} — ${esc(idea.muscle)} is furthest behind this week</span></label>` : ''}
         <ol class="adj-list">
-          ${entries.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'skipped'}</em></li>`).join('')}
+          ${entries.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'no time'}</em></li>`).join('')}
         </ol>
         <p class="muted small">About ${fit.minutes} min with your rest timers. Exercises run in order of importance, so the ones dropped are the least needed.</p>
         <div class="row-gap"><button type="button" class="btn primary" data-a="go">${icon('play', 16)} Start ${esc(day.name)}</button></div>
@@ -454,9 +454,9 @@ root.addEventListener('click', async e => {
   const { act, id, view, date, value, name } = el.dataset
   switch (act) {
     case 'nav': return setView(view)
-    case 'start': return startWorkout({ dayId: el.dataset.day })
-    case 'start-sheet': return startSheet()
-    case 'time-sheet': return timeSheet()
+    case 'start': return liveDraft() ? resume() : timeSheet(el.dataset.day)
+    case 'start-sheet': return liveDraft() ? resume() : timeSheet()
+    case 'time-sheet': return liveDraft() ? resume() : timeSheet()
     case 'catchup-sheet': return catchupSheet()
     case 'resume': return resume()
     case 'session': return openSessionDetail(id, { onEdit: editSession, onRepeat: sid => startWorkout({ fromSessionId: sid }), rerender: render })
@@ -541,7 +541,7 @@ root.addEventListener('click', async e => {
     case 'reload': return load()
     case 'copy-rest-sql': navigator.clipboard.writeText(REST_PUSH_SQL).then(() => toast('SQL copied')); return
     case 'rest-test':
-      testPush().then(() => toast('Test sent — lock your phone now, it arrives in about 10 s'))
+      testPush().then(() => toast('Sent — lock your phone, it arrives in ~10 s'))
         .catch(err => toast(isMissingTable(err) ? 'Run the rest-push SQL first (Settings → Workout)' : err.message || 'Push test failed'))
       return
     case 'copy-photo-sql': navigator.clipboard.writeText(PHOTOS_SQL).then(() => toast('SQL copied')); return
@@ -562,7 +562,7 @@ root.addEventListener('change', e => {
       saveDevice({ notify: p === 'granted' })
       if (p !== 'granted') toast(p === 'unsupported' ? "This browser can't show notifications" : 'Notifications are blocked — allow them in your browser or system settings')
       else if (pushSupported()) {
-        try { await enablePush(); saveDevice({ push: true }); toast('Rest push on — send a test below') }
+        try { await enablePush(); saveDevice({ push: true }); toast('Notifications on') }
         catch (err) { saveDevice({ push: false }); toast(err.message || 'Could not turn on push') }
       }
       render()

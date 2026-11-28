@@ -169,7 +169,7 @@ export function suggestFor(muscle, { library, equipment, familiarity = () => 0, 
 }
 
 // Main lifts (marked anchor/compound) get the long rest.
-export const isMainEntry = e => /anchor|compound/i.test(e?.notes || '')
+export const isMainEntry = e => /anchor|compound|main lift/i.test(e?.notes || '')
 
 // Minutes a planned exercise takes: ~45 s per set of work, the rest after
 // each set, and a minute to set up.
@@ -413,7 +413,7 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   const exercises = []
   for (const b of blocksOf(list)) b.forEach((e, i) => {
     const other = b[1 - i]
-    const notes = [e.anchor ? 'Compound anchor' : '', other ? `Superset with ${other.name}` : ''].filter(Boolean).join(' · ')
+    const notes = [e.anchor ? 'Main lift' : '', other ? `Pair with ${other.name}` : ''].filter(Boolean).join(' · ')
     exercises.push({ name: e.name, sets: e.sets, reps: planReps(e.name, e.anchor, e.muscle), notes })
   })
   const after = credit(list)

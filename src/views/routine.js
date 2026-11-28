@@ -15,8 +15,8 @@ export function renderRoutine() {
   const rest = DOW_LONG.filter((_, i) => !r.days.some(d => d.dow === i))
   return `
     <div class="routine">
-      <p class="muted">Your week. <b>Start</b> fills the workout with these exercises and last time's numbers.${state.prefsCloud ? '' : ' <span class="warn-text">Saved on this device only until iron_prefs is set up (Settings).</span>'}</p>
-      <div class="row-gap"><button class="btn soft plan-btn" data-act="plan-build">${icon('dumbbell', 16)} Build a plan from my equipment</button><button class="btn soft plan-btn" data-act="routine-ab">${icon('dumbbell', 16)} Load the A/B rotation</button></div>
+      <p class="muted">Your workouts. Start asks your time, then fills in last time's weights.${state.prefsCloud ? '' : ' <span class="warn-text">Saved on this device only until iron_prefs is set up (Settings).</span>'}</p>
+      <div class="row-gap"><button class="btn soft plan-btn" data-act="plan-build">${icon('dumbbell', 16)} Build from my equipment</button><button class="btn soft plan-btn" data-act="routine-ab">${icon('dumbbell', 16)} Use A/B full-body</button></div>
       <div class="day-grid">
         ${days.map(d => `
           <section class="card day-card${d.dow === t ? ' is-today' : ''}" style="--c:${programColor(d.program)}">
@@ -31,7 +31,7 @@ export function renderRoutine() {
         <button class="day-add" data-act="day-new">${icon('plus', 22)}<span>Add a day</span></button>
       </div>
       ${rest.length ? `<p class="muted small">Rest: ${rest.join(', ')}</p>` : ''}
-      <button class="btn ghost small" data-act="routine-reset">Reset to the default routine</button>
+      <button class="btn ghost small" data-act="routine-reset">Reset routine</button>
     </div>`
 }
 
@@ -116,11 +116,11 @@ export function planBuilder(rerender) {
 
 // The Playbook's full-body A/B rotation, with undo.
 export async function loadAB(rerender) {
-  if (!(await confirmBox('Replace your routine with the full-body A/B rotation? Two days, no fixed weekdays — Start picks whichever was done longest ago. You can undo right after.', { ok: 'Load A/B', danger: false }))) return
+  if (!(await confirmBox('Switch to two full-body workouts, A and B, done in turn? You can undo.', { ok: 'Load A/B', danger: false }))) return
   const prev = cloneRoutine(routine())
   setRoutine(cloneRoutine(AB_ROUTINE))
   rerender()
-  toast('A/B rotation loaded', { label: 'Undo', run: () => { setRoutine(prev); rerender() } })
+  toast('A/B loaded', { label: 'Undo', run: () => { setRoutine(prev); rerender() } })
 }
 
 export async function resetRoutine(rerender) {

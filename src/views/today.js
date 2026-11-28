@@ -25,7 +25,7 @@ function hero() {
     color = programColor(s.program)
     h = 'Done for today 💪'
     sub = `${esc(s.program)} · ${s.duration ? `${s.duration} min · ` : ''}${esc(fmtVol(sessionVol(s)))}`
-    actions = `<button class="btn hero-btn" data-act="session" data-id="${esc(s.id)}">View session</button><button class="btn hero-ghost" data-act="start-sheet">Another workout</button>`
+    actions = `<button class="btn hero-btn" data-act="session" data-id="${esc(s.id)}">View</button><button class="btn hero-ghost" data-act="time-sheet">Train again</button>`
   } else if (away) {
     const plan = todaysHoliday()
     h = `${icon('sun', 26)} Holiday mode`
@@ -34,19 +34,22 @@ function hero() {
   } else if (day) {
     color = programColor(day.program)
     h = `${esc(day.name)} day`
-    const swap = swapFor(day)
     sub = esc(day.exercises.map(e => e.name).join(' · '))
-      + (swap ? `<span class="hero-swap">${esc(swap.muscle)} is furthest behind this week — swap ${esc(swap.out.name)} for ${esc(swap.in.name)}?</span>` : '')
-    actions = `<button class="btn hero-btn" data-act="time-sheet">${icon('clock', 18)} How long do you have?</button><button class="btn hero-ghost" data-act="start" data-day="${esc(day.id)}">Start ${esc(day.name)}</button><button class="btn hero-ghost" data-act="day-adjust" data-day="${esc(day.id)}">${icon('clock', 16)} ${swap ? 'Swap or short on time' : 'Short on time?'}</button><button class="btn hero-ghost" data-act="start-sheet">Something else</button>`
+    actions = `<button class="btn hero-btn" data-act="start" data-day="${esc(day.id)}">${icon('play', 18)} Start</button>`
+  } else if (!routine().days.some(d => d.dow != null)) {
+    // No weekdays in the routine (A/B, Today's plan): every day is a training day.
+    h = 'Ready to train'
+    sub = 'Pick your time. The app builds the workout.'
+    actions = `<button class="btn hero-btn" data-act="time-sheet">${icon('play', 18)} Start</button>`
   } else {
     h = 'Rest day'
     const next = sortedDays(routine()).find(d => d.dow != null && d.dow > dow(t)) || sortedDays(routine())[0]
     const missed = catchupSuggestions(t, state.prefs.priorityMuscles || []).items.length
     sub = missed
-      ? `${missed} exercise${missed === 1 ? '' : 's'} from this week could use a catch-up.`
-      : `Recover well.${next ? ` Next up: ${esc(next.name)} on ${DOW_LONG[next.dow] || 'any day'}.` : ''}`
+      ? `${missed} exercise${missed === 1 ? '' : 's'} missed this week.`
+      : `Recover well.${next ? ` Next: ${esc(next.name)}, ${DOW_LONG[next.dow] || 'any day'}.` : ''}`
     actions = missed
-      ? `<button class="btn hero-btn" data-act="catchup-sheet">${icon('repeat', 18)} Catch-up</button><button class="btn hero-ghost" data-act="start-sheet">Something else</button>`
+      ? `<button class="btn hero-btn" data-act="catchup-sheet">${icon('repeat', 18)} Catch-up</button><button class="btn hero-ghost" data-act="time-sheet">Train anyway</button>`
       : `<button class="btn hero-btn" data-act="time-sheet">${icon('play', 18)} Train anyway</button>`
   }
   const ws = weekStart(t)
