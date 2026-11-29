@@ -7235,7 +7235,7 @@ function updateSyncBadge(state) {
 }
 function syncBadgeClick() {
   if(_supaUser){showConfirm('Sign Out',`Signed in as ${_supaUser.email}. Sign out?`,async()=>{
-    await supa.auth.signOut();_supaUser=null;_syncEnabled=false;_lastSyncedAt=null;
+    await supa.auth.signOut({ scope: 'local' });_supaUser=null;_syncEnabled=false;_lastSyncedAt=null;
     document.getElementById('cloud-actions').style.display='none';
     updateSyncBadge('offline');
     const lbl=document.getElementById('cloud-sync-status-label');

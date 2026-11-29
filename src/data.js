@@ -19,7 +19,7 @@ export async function signUp(email, password) {
   if (error) throw error
   return data
 }
-export const signOut = () => supa.auth.signOut()
+export const signOut = () => supa.auth.signOut({ scope: 'local' })
 
 const uid = async () => {
   const s = await getSession()
