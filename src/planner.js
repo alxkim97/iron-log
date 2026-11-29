@@ -258,8 +258,19 @@ export function easeBack(gapDays) {
 
 // Apply ease-back to planned exercises: one set fewer (never below 2) and
 // a note. Returns new objects; the routine itself is untouched.
-export const applyEaseBack = (exercises, eb) => !eb ? exercises
-  : exercises.map(e => ({ ...e, sets: Math.max(2, e.sets - eb.dropSets), notes: [e.notes, eb.note].filter(Boolean).join(' · ') }))
+// When every exercise is already at 2 sets nothing can be trimmed, so the
+// lowest-priority accessories (the last non-main ones) are dropped instead:
+// about a fifth of the exercises, at least one, always keeping 3.
+export function applyEaseBack(exercises, eb) {
+  if (!eb) return exercises
+  let out = exercises.map(e => ({ ...e, sets: Math.max(2, e.sets - eb.dropSets), notes: [e.notes, eb.note].filter(Boolean).join(' · ') }))
+  const trimmed = out.some((e, i) => e.sets < exercises[i].sets)
+  if (!trimmed && out.length > 3) {
+    let drop = Math.min(Math.max(1, Math.round(out.length * 0.2)), out.length - 3)
+    for (let i = out.length - 1; i >= 0 && drop > 0; i--) if (!isMainEntry(out[i])) { out.splice(i, 1); drop-- }
+  }
+  return out
+}
 
 // ── Today's plan: the week's set budget × the minutes you have ──
 // See the "Iron Log Planner" page (2026-11-29) and scripts/planner-proto.
@@ -293,6 +304,7 @@ const PLAN_ANCHORS = new Set(['smith squat', 'bulgarian split squat (dumbbell)',
 const LOWER = new Set(['Quads', 'Hamstrings', 'Glutes'])
 const PER_MUSCLE_CAP = 8   // sets per muscle per session (benefit flattens ~11: Remmert 2025)
 const SESSION_CAP = 24     // total working sets per session (practical)
+const CHANGEOVER = 2       // minutes to walk to the next station, set the weight, get in position
 
 const planReps = (name, anchor, muscle) => anchor ? (/romanian|bulgarian/i.test(name) ? '8–12' : '6–10')
   : /lateral|wrist|crunch|face pull/i.test(name) ? '12–20'
@@ -317,8 +329,8 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   const usable = n => { const e = byName.get(norm(n)); return e && hasEquipment(e, equipment) ? e : null }
   const TARGET = { ...PLAN_TARGETS, ...targets }
   const PLENTY = Object.fromEntries(PLAN_MUSCLES.map(m => [m, TARGET[m] + 4]))
-  const restMain = (rest.main || 120) / 60, restShort = (rest.short || 60) / 60, restPair = 0.75
-  const work = n => /bulgarian|single arm|single-leg/i.test(n) ? 1.4 : 0.75
+  const restMain = (rest.main || 120) / 60, restShort = (rest.short || 60) / 60
+  const work = n => /bulgarian|single arm|single-leg/i.test(n) ? 1.6 : 1
 
   const credit = list => {
     const out = zeroMuscles()
@@ -357,8 +369,9 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
         t += (lower ? !warmL : !warmU) ? 2 : 1
         if (lower) warmL = true; else warmU = true
       }
-      if (b.length === 1) t += a.sets * (work(a.name) + (a.anchor ? restMain : restShort)) + 1
-      else t += b.reduce((s, e) => s + e.sets * (work(e.name) + restPair), 0) + 2 + (a.anchor ? Math.max(b[0].sets, b[1].sets) * 0.25 : 0)
+      // Pairs are a note only (the app runs one rest timer per exercise), so
+      // each exercise costs its full sets × (work + rest) plus a changeover.
+      for (const e of b) t += e.sets * (work(e.name) + (e.anchor ? restMain : restShort)) + CHANGEOVER
     }
     return t
   }

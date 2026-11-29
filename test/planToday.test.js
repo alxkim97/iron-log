@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildLibrary } from '../src/model.js'
-import { planToday, PLAN_MUSCLES, PLAN_FLOORS, PLAN_TARGETS, GYM_EQUIPMENT } from '../src/planner.js'
+import { planToday, applyEaseBack, easeBack, PLAN_MUSCLES, PLAN_FLOORS, PLAN_TARGETS, GYM_EQUIPMENT } from '../src/planner.js'
 
 const library = buildLibrary([])
 const zero = () => Object.fromEntries(PLAN_MUSCLES.map(m => [m, 0]))
@@ -37,20 +37,38 @@ test('a 20-minute day still starts with a main lift', () => {
   assert.match(p.exercises[0].notes, /Main lift/)
 })
 
-test('current schedule (4 × 20–30 min) clears every floor', () => {
+// Times now count one rest timer per exercise plus a changeover (pairs are a
+// note only), so short sessions cover less than they used to on paper.
+test('current schedule (4 × 20–30 min) clears the big floors and gives every muscle something', () => {
   const { done, sessions } = week([{ day: 0, minutes: 25 }, { day: 2, minutes: 30 }, { day: 4, minutes: 20 }, { day: 6, minutes: 25 }], 4)
-  for (const m of PLAN_MUSCLES) assert.ok(done[m] >= PLAN_FLOORS[m], `${m} ${done[m]}`)
-  for (const s of sessions) assert.ok(s.sets >= 6)
+  for (const m of ['Quads', 'Hamstrings', 'Chest', 'Shoulders', 'Glutes']) assert.ok(done[m] >= PLAN_FLOORS[m], `${m} ${done[m]}`)
+  for (const m of PLAN_MUSCLES.filter(k => PLAN_FLOORS[k] > 0)) assert.ok(done[m] >= PLAN_FLOORS[m] * 0.35, `${m} ${done[m]}`)
+  for (const s of sessions) assert.ok(s.sets >= 4)
 })
 
-test('goal schedule (4 × 45–60 min) reaches every target', () => {
+test('goal schedule (4 × 45–60 min) gets the big muscles to 75%+ of target and clears every floor', () => {
   const { done } = week([{ day: 0, minutes: 50 }, { day: 2, minutes: 45 }, { day: 4, minutes: 60 }, { day: 6, minutes: 50 }], 4)
-  for (const m of PLAN_MUSCLES) assert.ok(done[m] >= PLAN_TARGETS[m], `${m} ${done[m]}`)
+  for (const m of ['Quads', 'Hamstrings', 'Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps']) assert.ok(done[m] >= PLAN_TARGETS[m] * 0.75, `${m} ${done[m]}`)
+  for (const m of PLAN_MUSCLES) assert.ok(done[m] >= PLAN_FLOORS[m], `${m} ${done[m]}`)
 })
 
-test('two sessions in a planned-4 week still clear the big-muscle floors', () => {
+test('an hour is about 8 exercises / 16 sets, not 11 / 22', () => {
+  const p = planToday({ ...base, minutes: 60, sessionsLeft: 4 })
+  assert.ok(p.exercises.length <= 9 && p.sets <= 18, `${p.exercises.length} ex, ${p.sets} sets`)
+})
+
+test('two sessions in a planned-4 week still get most of the big-muscle floors', () => {
   const { done } = week([{ day: 1, minutes: 30 }, { day: 5, minutes: 45 }], 4)
-  for (const m of ['Quads', 'Hamstrings', 'Chest', 'Back', 'Shoulders']) assert.ok(done[m] >= PLAN_FLOORS[m], `${m} ${done[m]}`)
+  for (const m of ['Quads', 'Hamstrings', 'Chest', 'Back', 'Shoulders']) assert.ok(done[m] >= PLAN_FLOORS[m] * 0.7, `${m} ${done[m]}`)
+})
+
+test('ease-back with everything at 2 sets drops the last accessories, keeps main lifts', () => {
+  const ex = [{ name: 'A', sets: 2, notes: 'Main lift' }, { name: 'B', sets: 2, notes: '' }, { name: 'C', sets: 2, notes: '' }, { name: 'D', sets: 2, notes: '' }, { name: 'E', sets: 2, notes: '' }, { name: 'F', sets: 2, notes: '' }]
+  const out = applyEaseBack(ex, easeBack(5))
+  assert.deepEqual(out.map(e => e.name), ['A', 'B', 'C', 'D', 'E'])
+  assert.ok(out.every(e => e.sets === 2 && /Easing back/.test(e.notes)))
+  assert.equal(applyEaseBack(ex.slice(0, 3), easeBack(5)).length, 3)
+  assert.equal(applyEaseBack([{ name: 'A', sets: 3, notes: '' }, ...ex.slice(1)], easeBack(5)).length, 6)
 })
 
 test('a main lift done in the last 2 days is swapped for its alternative', () => {
