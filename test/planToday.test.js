@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildLibrary } from '../src/model.js'
+import { suggestNext } from '../src/model.js'
+import { phaseOf } from '../src/planner.js'
 import { planToday, defaultReps, applyEaseBack, easeBack, PLAN_MUSCLES, PLAN_FLOORS, PLAN_TARGETS, GYM_EQUIPMENT } from '../src/planner.js'
 
 const library = buildLibrary([])
@@ -14,7 +16,7 @@ function week(days, planned) {
   days.forEach((d, i) => {
     const near = d.day - prevDay <= 2
     const p = planToday({ ...base, weekend: d.day === 0 || d.day === 6, minutes: d.minutes, done, recent: near ? prev : zero(), recentNames: near ? prevNames : new Set(),
-      sessionsLeft: Math.max(1, planned - i), lastDone: n => last.get(n) || '' })
+      yesterday: d.day - prevDay === 1 ? prev : zero(), sessionsLeft: Math.max(1, Math.min(planned - i, 7 - d.day)), lastDone: n => last.get(n) || '' })
     const credit = Object.fromEntries(PLAN_MUSCLES.map(m => [m, p.week[m].today]))
     for (const m of PLAN_MUSCLES) done[m] += credit[m]
     for (const e of p.exercises) last.set(e.name.toLowerCase(), String(d.day).padStart(2, '0'))
@@ -117,4 +119,57 @@ test('every plan entry carries a rep range, and defaultReps covers swapped-in li
 test('back shows up in a 30-minute weekday plan when it is behind', () => {
   const p = planToday({ ...base, minutes: 30, sessionsLeft: 3, weekend: false, done: { ...zero(), Chest: 4, Quads: 4, Biceps: 3, Triceps: 5 } })
   assert.ok(p.exercises.some(e => /pulldown|row/i.test(e.name)), p.exercises.map(e => e.name).join(', '))
+})
+
+// ── v2.9.0 ──
+test('main lifts stay the same for a whole 4-week phase, then move on', () => {
+  const chestMain = phase => planToday({ ...base, minutes: 45, sessionsLeft: 4, weekend: false, phase }).exercises.find(e => /bench/i.test(e.name))?.name
+  assert.equal(chestMain(0), 'Smith Bench Press')
+  assert.equal(chestMain(1), 'Smith Incline Bench')
+  assert.equal(phaseOf('2026-12-26'), 0)
+  assert.equal(phaseOf('2026-12-27'), 1)
+})
+
+test('an hour is fewer exercises with more sets: main lifts get 3+', () => {
+  const p = planToday({ ...base, minutes: 60, sessionsLeft: 4, weekend: false })
+  assert.ok(p.exercises.length <= 7, `${p.exercises.length} exercises`)
+  for (const e of p.exercises.filter(x => /Main lift/.test(x.notes))) assert.ok(e.sets >= 3, `${e.name} ${e.sets}`)
+})
+
+test('an easy last workout adds a set to the main lifts', () => {
+  const plain = planToday({ ...base, minutes: 60, sessionsLeft: 4, weekend: false })
+  const easy = planToday({ ...base, minutes: 60, sessionsLeft: 4, weekend: false, lastEffort: 2 })
+  assert.ok(easy.exercises.some(e => /felt easy/.test(e.notes)))
+  const main = n => plain.exercises.find(e => e.name === n)?.sets || 0
+  assert.ok(easy.exercises.some(e => /felt easy/.test(e.notes) && e.sets === main(e.name) + 1))
+})
+
+test('missed days are not piled onto the last session of the week', () => {
+  const p = planToday({ ...base, minutes: 90, sessionsLeft: 1, perWeek: 4, weekend: false })
+  for (const m of ['Chest', 'Quads', 'Back']) assert.ok(p.week[m].today <= PLAN_TARGETS[m] / 4 * 4 / 3 + 1.5, `${m} ${p.week[m].today}`)
+})
+
+test('effort steers the weight suggestion', () => {
+  const last = [{ weight: 60, reps: 10 }, { weight: 60, reps: 10 }]
+  assert.equal(suggestNext(last, [6, 10], false, { effort: 3 }), 62.5)
+  assert.equal(suggestNext(last, [6, 10], false, { effort: 2 }), 65)
+  assert.equal(suggestNext(last, [6, 10], false, { effort: 5 }), null)
+  assert.equal(suggestNext(last, [6, 10], false, { effort: 1, limit: 63 }), 62.5)
+})
+
+test('a muscle trained yesterday rests today (spare time: 2 sets of something different)', () => {
+  const yesterday = { ...zero(), Quads: 4, Chest: 3 }
+  const short = planToday({ ...base, minutes: 30, sessionsLeft: 3, weekend: false, yesterday, recentNames: new Set(['squat (dumbbell)', 'smith bench press']) })
+  assert.ok(!short.exercises.some(e => /squat|leg extension|bench|fly/i.test(e.name)), short.exercises.map(e => e.name).join(', '))
+  const long = planToday({ ...base, minutes: 90, sessionsLeft: 3, weekend: false, yesterday, recentNames: new Set(['squat (dumbbell)', 'smith bench press']) })
+  assert.ok(long.week.Quads.today <= 2 && long.week.Chest.today <= 2.5, `Quads ${long.week.Quads.today}, Chest ${long.week.Chest.today}`)
+  // Late in the week, under the minimum: it is trained anyway.
+  const late = planToday({ ...base, minutes: 45, sessionsLeft: 1, weekend: false, yesterday, done: { ...zero(), Quads: 0 } })
+  assert.ok(late.week.Quads.today >= 2)
+})
+
+test('back-to-back days (Sat, Sun, Mon, Tue) still clear every floor, core included', () => {
+  const { done } = week([{ day: 0, minutes: 50 }, { day: 1, minutes: 45 }, { day: 2, minutes: 45 }, { day: 6, minutes: 50 }], 4)
+  for (const m of PLAN_MUSCLES) assert.ok(done[m] >= PLAN_FLOORS[m], `${m} ${done[m]}`)
+  assert.ok(done.Core >= 4)
 })

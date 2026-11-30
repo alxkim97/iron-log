@@ -284,20 +284,33 @@ export function applyEaseBack(exercises, eb) {
 export const PLAN_MUSCLES = ['Quads', 'Hamstrings', 'Chest', 'Back', 'Shoulders', 'Glutes', 'Biceps', 'Triceps', 'Forearms', 'Core']
 // Weekly fractional sets. Plenty = target + 4. Priority weight decides who
 // goes first when time is short (legs lagging; chest + arms are favourites).
-export const PLAN_TARGETS = { Quads: 12, Hamstrings: 10, Chest: 14, Back: 12, Shoulders: 10, Glutes: 6, Biceps: 10, Triceps: 10, Forearms: 4, Core: 4 }
-export const PLAN_FLOORS = { Quads: 4, Hamstrings: 4, Chest: 4, Back: 4, Shoulders: 4, Glutes: 2, Biceps: 2, Triceps: 2, Forearms: 0, Core: 0 }
-export const PLAN_WEIGHTS = { Quads: 1.3, Hamstrings: 1.3, Chest: 1.3, Back: 1.05, Shoulders: 0.9, Glutes: 0.6, Biceps: 1.3, Triceps: 1.3, Forearms: 0.5, Core: 0.5 }
+export const PLAN_TARGETS = { Quads: 12, Hamstrings: 10, Chest: 14, Back: 12, Shoulders: 10, Glutes: 6, Biceps: 10, Triceps: 10, Forearms: 4, Core: 6 }
+export const PLAN_FLOORS = { Quads: 4, Hamstrings: 4, Chest: 4, Back: 4, Shoulders: 4, Glutes: 2, Biceps: 2, Triceps: 2, Forearms: 0, Core: 4 }
+export const PLAN_WEIGHTS = { Quads: 1.3, Hamstrings: 1.3, Chest: 1.3, Back: 1.2, Shoulders: 0.9, Glutes: 0.6, Biceps: 1.3, Triceps: 1.3, Forearms: 0.5, Core: 0.8 }
+// main: the muscle's first exercise. One of them is fixed for a whole
+// 4-week phase (see blockLift) so the numbers stay comparable; one-side-at-a-
+// time options are the weekend lift. second: what comes next for the same
+// muscle, first usable one wins.
 export const PLAN_MENU = {
-  Quads: { main: ['Squat (Dumbbell)', 'Smith Squat', 'Bulgarian Split Squat (Dumbbell)'], iso: 'Leg Extension' },
-  Hamstrings: { main: ['Romanian Deadlift (Dumbbell)'], iso: 'Lying Leg Curl (Dumbbell)' },
-  Chest: { main: ['Smith Incline Bench', 'Smith Bench Press'], iso: 'Cable Fly Low-High' },
-  Back: { main: ['Lat Pulldown', 'Seated Cable Row', 'Single Arm Cable Row'], iso: 'Straight-Arm Pulldown' },
-  Shoulders: { main: ['Lateral Raise'], iso: 'Face Pull' },
+  Quads: { main: ['Squat (Dumbbell)', 'Smith Squat', 'Bulgarian Split Squat (Dumbbell)'], second: ['Leg Extension'] },
+  Hamstrings: { main: ['Romanian Deadlift (Dumbbell)'], second: ['Lying Leg Curl (Dumbbell)'] },
+  Chest: { main: ['Smith Bench Press', 'Smith Incline Bench'], second: ['Cable Fly Low-High'] },
+  Back: { main: ['Lat Pulldown', 'Seated Cable Row', 'Single Arm Cable Row'], second: ['Seated Cable Row', 'Lat Pulldown', 'Straight-Arm Pulldown'] },
+  Shoulders: { main: ['Lateral Raise'], second: ['Face Pull'] },
   Glutes: { main: ['Hip Thrust (Smith Machine)'] },
   Biceps: { main: ['Incline DB Curl', 'EZ Bar Curl'] },
-  Triceps: { main: ['Tricep Extension Cable', 'Tricep Pushdown'] },
+  Triceps: { main: ['Tricep Pushdown', 'Tricep Extension Cable'] },
   Forearms: { main: ['Wrist Curl', 'Reverse Curl EZ Bar'] },
   Core: { main: ['Decline Crunch', 'Pallof Press'] },
+}
+// The 12-week block (29 Nov 2026 → 20 Feb 2027) runs in 4-week phases; each
+// phase keeps the same main lift per muscle and the next phase moves to the
+// next option. Settings can move the start (prefs.blockStart).
+export const BLOCK_START = '2026-11-29'
+export const PHASE_WEEKS = 4
+export const phaseOf = (date, start = BLOCK_START) => {
+  const days = Math.floor((Date.parse(date + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 864e5)
+  return Math.max(0, Math.floor(days / (7 * PHASE_WEEKS)))
 }
 // Heavy compounds: long rest, ramp-up sets, never repeated within 2 days.
 const PLAN_ANCHORS = new Set(['squat (dumbbell)', 'smith squat', 'bulgarian split squat (dumbbell)', 'romanian deadlift (dumbbell)', 'smith incline bench', 'smith bench press'])
@@ -316,7 +329,7 @@ export const defaultReps = (name, muscle = '') => planReps(name, PLAN_ANCHORS.ha
 
 // One side at a time (single arm, Bulgarian, single leg): more setup and
 // twice the sets in effect, so the planner keeps them for Sat/Sun.
-export const isUnilateral = (name, notes = '') => /bulgarian|single[- ](arm|leg)|one[- ]arm|split squat/i.test(name) || /each (leg|arm|side)|per side/i.test(notes || '')
+export const isUnilateral = (name, notes = '') => /bulgarian|single[- ](arm|leg)|one[- ]arm|split squat/i.test(name) || /\beach (leg|arm|side)\b|per side/i.test(notes || '')
 // Squat variants count as one lift when spacing heavy days.
 const family = n => /squat/.test(norm(n)) ? 'squat' : norm(n)
 
@@ -328,14 +341,17 @@ const round = n => Math.round(n * 10) / 10
  * done           sets per muscle so far this week (fractional)
  * recent         sets per muscle in the last 2 days
  * recentNames    exercise names (lower case) done in the last 2 days
+ * yesterday      sets per muscle yesterday (and earlier today): such a muscle rests today
  * sessionsLeft   planned sessions still to come this week, today included
- * lastDone       name (lower case) → last date done ('' = never), rotates main lifts
  * library        buildLibrary() output · equipment: what the gym has
  * rest           { main, short } seconds from Settings · targets: per-muscle overrides
  * weekend        Sat/Sun: one-side-at-a-time exercises are allowed (default true)
+ * phase          4-week phase of the block (phaseOf): picks each muscle's fixed main lift
+ * perWeek        sessions planned per week: caps how much of a missed day is made up
+ * lastEffort     how hard the last workout was (1–5, 0 = not rated): 1–2 adds a set to the main lifts
  */
-export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(), recentNames = new Set(), sessionsLeft = 1,
-  lastDone = () => '', library, equipment, rest = {}, targets = {}, menu = PLAN_MENU, weekend = true }) {
+export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(), recentNames = new Set(), yesterday = zeroMuscles(), sessionsLeft = 1,
+  library, equipment, rest = {}, targets = {}, menu = PLAN_MENU, weekend = true, phase = 0, perWeek = 4, lastEffort = 0 }) {
   const byName = new Map(library.filter(e => !e.hidden).map(e => [norm(e.name), e]))
   const usable = n => { const e = byName.get(norm(n)); return e && hasEquipment(e, equipment) && (weekend || !isUnilateral(e.name, e.notes)) ? e : null }
   const TARGET = { ...PLAN_TARGETS, ...targets }
@@ -388,10 +404,19 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   }
 
   const per = Math.max(1, sessionsLeft - 1)
+  const behind = m => sessionsLeft <= 2 && (done[m] || 0) < PLAN_FLOORS[m]
+  const rested = m => (yesterday[m] || 0) >= 2 && !behind(m)
   const want = level => Object.fromEntries(PLAN_MUSCLES.map(m => {
     let s = Math.max(0, level[m] - (done[m] || 0)) / per
+    // A missed day isn't piled onto the next ones: at most a normal day's
+    // share plus a third. The rest of the shortfall just drops.
+    s = Math.min(s, level[m] / Math.max(1, perWeek) * 4 / 3)
     if (level === TARGET && sessionsLeft <= 2 && (done[m] || 0) < PLAN_FLOORS[m]) s = Math.max(s, PLAN_FLOORS[m] - (done[m] || 0))
     if ((recent[m] || 0) >= 4) s *= 0.5
+    // Every other day per muscle: trained yesterday → rests today, unless it is
+    // late in the week and still under its minimum. Spare time may still give it
+    // 2 sets of a different exercise (anything done in the last 2 days is out).
+    if (rested(m)) s = level === TARGET ? 0 : Math.min(s, 2)
     return [m, Math.min(PER_MUSCLE_CAP, s)]
   }))
   let list = []
@@ -399,47 +424,71 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   const fits = () => timeOf(list) <= minutes && totalSets() <= SESSION_CAP
   const gapOf = level => { const c = credit(list), w = want(level); return Object.fromEntries(PLAN_MUSCLES.map(m => [m, w[m] - c[m]])) }
   const used = n => list.some(e => norm(e.name) === norm(n))
-  // Main lift: the option done longest ago, skipping any done in the last 2 days.
+  // Main lift: this phase's fixed lift for the muscle (weekend: its one-side
+  // option when there is one). Done in the last 2 days → none today; the
+  // muscle's second exercise stands in.
   const recentFamilies = new Set([...recentNames].map(family))
-  const uniRank = n => { const e = byName.get(norm(n)); return e && isUnilateral(e.name, e.notes) ? 0 : 1 }
-  const mainFor = m => (menu[m]?.main || []).filter(n => usable(n) && !used(n) && !recentNames.has(norm(n)) && !recentFamilies.has(family(n)))
-    .sort((a, b) => (weekend ? uniRank(a) - uniRank(b) : 0) || String(lastDone(norm(a)) || '').localeCompare(String(lastDone(norm(b)) || '')))[0] || null
+  const fixedLift = m => {
+    const opts = (menu[m]?.main || []).filter(n => { const e = byName.get(norm(n)); return e && hasEquipment(e, equipment) })
+    const uni = opts.filter(n => isUnilateral(n, byName.get(norm(n)).notes)), two = opts.filter(n => !uni.includes(n))
+    if (weekend && uni.length) return uni[phase % uni.length]
+    return two.length ? two[phase % two.length] : null
+  }
+  const mainFor = m => { const n = fixedLift(m); return n && usable(n) && !used(n) && !recentNames.has(norm(n)) && !recentFamilies.has(family(n)) ? n : null }
+  const secondFor = m => (menu[m]?.second || []).find(n => usable(n) && !used(n) && !recentFamilies.has(family(n))) || null
 
-  const addAtLevel = level => {
+  // Fewer exercises, more sets: every muscle that needs work gets its first
+  // exercise (2 sets, so short days still cover the body), then those fill up
+  // to 3–4 sets before any extra exercise joins.
+  // Late in the week, a muscle still under its minimum goes first.
+  const urgent = m => sessionsLeft <= 2 && (done[m] || 0) + credit(list)[m] < PLAN_FLOORS[m] ? 2 : 1
+  const addAtLevel = (level, secondToo = true) => {
     const skipped = new Set()
     for (let guard = 0; guard < 30; guard++) {
       const gap = gapOf(level)
-      const m = PLAN_MUSCLES.filter(k => gap[k] >= 1.5 && !skipped.has(k)).sort((a, b) => gap[b] * PLAN_WEIGHTS[b] - gap[a] * PLAN_WEIGHTS[a])[0]
+      const score = k => gap[k] * PLAN_WEIGHTS[k] * urgent(k) * (rested(k) ? 0.3 : 1)
+      const m = PLAN_MUSCLES.filter(k => gap[k] >= 1.5 && !skipped.has(k)).sort((a, b) => (urgent(b) - urgent(a)) || score(b) - score(a))[0]
       if (!m) return
       const has = list.filter(e => e.muscle === m).length
-      const iso = menu[m]?.iso && usable(menu[m].iso) && !used(menu[m].iso) ? menu[m].iso : null
-      const name = has === 0 ? (mainFor(m) || iso) : has === 1 ? iso : null
+      const name = has === 0 ? (mainFor(m) || secondFor(m)) : has === 1 && secondToo ? secondFor(m) : null
       if (!name) { skipped.add(m); continue }
-      list.push({ name: usable(name).name, sets: 2, anchor: PLAN_ANCHORS.has(norm(name)), muscle: m, prio: list.length })
+      const entry = { name: usable(name).name, sets: has === 0 && minutes >= 45 && gap[m] >= 2.5 ? 3 : 2, anchor: PLAN_ANCHORS.has(norm(name)), muscle: m, first: has === 0, prio: list.length }
+      list.push(entry)
+      if (!fits() && entry.sets === 3) entry.sets = 2
       if (!fits()) { list.pop(); skipped.add(m) }
     }
   }
   const topUp = level => {
     for (let guard = 0; guard < 40; guard++) {
       const gap = gapOf(level), c = credit(list)
-      const cand = list.filter(e => e.sets < (e.anchor ? 4 : 3) && gap[e.muscle] >= 0.75 && c[e.muscle] + 1 <= PER_MUSCLE_CAP)
-        .sort((a, b) => gap[b.muscle] * PLAN_WEIGHTS[b.muscle] - gap[a.muscle] * PLAN_WEIGHTS[a.muscle])
+      const cand = list.filter(e => e.sets < (e.first ? 4 : 3) && gap[e.muscle] >= 0.75 && c[e.muscle] + 1 <= PER_MUSCLE_CAP)
+        .sort((a, b) => (b.first - a.first) || gap[b.muscle] * PLAN_WEIGHTS[b.muscle] - gap[a.muscle] * PLAN_WEIGHTS[a.muscle])
       let added = false
       for (const e of cand) { e.sets++; if (fits()) { added = true; break } e.sets-- }
       if (!added) return
     }
   }
-  addAtLevel(TARGET); topUp(TARGET); addAtLevel(PLENTY); topUp(PLENTY)
+  const easyBump = () => {
+    for (const e of list.filter(x => x.first && x.sets < 5)) {
+      if (credit(list)[e.muscle] + 1 > PER_MUSCLE_CAP) continue
+      e.sets++
+      if (fits()) e.easy = true; else e.sets--
+    }
+  }
+  addAtLevel(TARGET, false); topUp(TARGET)
+  // Last workout felt easy (1–2): one more set on each main lift, before extras.
+  if (lastEffort >= 1 && lastEffort <= 2) easyBump()
+  addAtLevel(TARGET); topUp(PLENTY); addAtLevel(PLENTY); topUp(PLENTY)
   if (!list.length) { // not even one block fits: give the most needed main lift anyway
     const m = PLAN_MUSCLES.filter(k => mainFor(k)).sort((a, b) => TARGET[b] * PLAN_WEIGHTS[b] - TARGET[a] * PLAN_WEIGHTS[a])[0]
-    if (m) { const n = mainFor(m); list.push({ name: usable(n).name, sets: 2, anchor: PLAN_ANCHORS.has(norm(n)), muscle: m, prio: 0 }) }
+    if (m) { const n = mainFor(m); list.push({ name: usable(n).name, sets: 2, anchor: PLAN_ANCHORS.has(norm(n)), muscle: m, first: true, prio: 0 }) }
   }
 
   // Routine-shaped entries in workout order, with pairing notes.
   const exercises = []
   for (const b of blocksOf(list)) b.forEach((e, i) => {
     const other = b[1 - i]
-    const notes = [e.anchor ? 'Main lift' : '', other ? `Pair with ${other.name}` : ''].filter(Boolean).join(' · ')
+    const notes = [e.anchor ? 'Main lift' : '', e.easy ? 'Last one felt easy · +1 set' : '', other ? `Pair with ${other.name}` : ''].filter(Boolean).join(' · ')
     exercises.push({ name: e.name, sets: e.sets, reps: planReps(e.name, e.anchor, e.muscle), notes })
   })
   const after = credit(list)

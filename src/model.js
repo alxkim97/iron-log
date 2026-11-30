@@ -217,13 +217,18 @@ export function parseRepRange(txt) {
 // Progression nudge: every working set last time reached the top of the
 // range → add the smallest sensible jump. With a gym setup, `step` is that
 // gym's increment and nothing above `limit` (the heaviest there) is offered.
-export function suggestNext(lastSets, repRange, cardio, { step = null, limit = null } = {}) {
+// effort = how hard that workout was (1–5): all-out (5) holds the weight,
+// easy/moderate (1–2) jumps two steps (one if two would pass the limit).
+export function suggestNext(lastSets, repRange, cardio, { step = null, limit = null, effort = 0 } = {}) {
   if (cardio || !lastSets?.length || !repRange) return null
   const work = lastSets.filter(s => !isWarmup(s) && s.weight > 0)
   if (!work.length) return null
   const top = Math.max(...work.map(s => s.weight))
   const atTop = work.filter(s => s.weight === top)
   if (!atTop.every(s => s.reps >= repRange[1])) return null
-  const next = top + (step || (top < 20 ? 1 : 2.5))
+  if (effort >= 5) return null
+  const inc = step || (top < 20 ? 1 : 2.5)
+  if (effort >= 1 && effort <= 2 && !(limit && top + 2 * inc > limit)) return top + 2 * inc
+  const next = top + inc
   return limit && next > limit ? null : next
 }

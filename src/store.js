@@ -5,7 +5,7 @@ import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLE
 import { DEFAULT_ROUTINE, cloneRoutine } from './routine.js'
 import { today, addDays, weekStart, daysBetween, dow } from './dates.js'
 import { achievementDefs } from './achievements.js'
-import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday } from './planner.js'
+import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday, phaseOf, BLOCK_START } from './planner.js'
 
 const DEVICE_KEY = 'il_prefs'
 const CACHE_KEY = 'il_cache'
@@ -406,16 +406,20 @@ export const plannedPerWeek = () => state.prefs.plannedPerWeek ?? 4
 export const planTargets = () => state.prefs.planTargets || {}
 export function todaysPlan(minutes) {
   const t = today(), from = weekStart(t)
-  const { ex } = D()
   const near = sessionsBetween(addDays(t, -2), t)
   const daysTrained = new Set(sessionsBetween(from, t).map(s => s.date)).size
+  const last = sortedSessions()[0]
   const p = planToday({
     minutes,
     done: muscleSets(from, t),
     recent: muscleSets(addDays(t, -2), t),
+    yesterday: muscleSets(addDays(t, -1), t),
     recentNames: new Set(near.flatMap(s => s.exercises.map(e => e.name.toLowerCase()))),
-    sessionsLeft: Math.max(1, plannedPerWeek() - daysTrained),
-    lastDone: n => { const r = ex.get(n); return r?.entries.length ? r.entries[r.entries.length - 1].date : '' },
+    // Can't be more sessions left than days left in the week (Sun–Sat).
+    sessionsLeft: Math.max(1, Math.min(plannedPerWeek() - daysTrained, 7 - dow(t))),
+    perWeek: plannedPerWeek(),
+    phase: phaseOf(t, state.prefs.blockStart || BLOCK_START),
+    lastEffort: last && daysBetween(last.date, t) <= 7 ? last.effort || 0 : 0,
     library: library(),
     equipment: gymEquipment(),
     rest: { main: restFor(true) || 120, short: restFor(false) || 60 },

@@ -62,6 +62,7 @@ function makeExercise(name, { entry = null, date = today(), exceptId = null, cou
   const prev = last ? last.ex.sets.map(s => ({ type: s.type, weight: s.weight, reps: s.reps })) : []
   const range = rangeFor(name, entry)
   const load = gymLoad(name, gymById(gymId))
+  const lastEffort = last ? sessionById(last.sid)?.effort || 0 : 0
   const top = Math.max(0, ...prev.filter(s => s.type !== 'warmup').map(s => s.weight))
   const n = count ?? entry?.sets ?? (prev.length || 3)
   const sets = Array.from({ length: Math.max(1, n) }, (_, i) => {
@@ -71,7 +72,8 @@ function makeExercise(name, { entry = null, date = today(), exceptId = null, cou
   return {
     uid: uid(), name, note: '', hint: entry?.notes || '', range, planReps: entry?.reps || '', prev,
     lastDate: last?.date || null,
-    suggest: suggestNext(prev, range, isCardio(name), load),
+    lastEffort,
+    suggest: suggestNext(prev, range, isCardio(name), { ...load, effort: lastEffort }),
     atMax: !!(load.limit && top >= load.limit),
     main: isMainLift(name, entry),
     sets,
@@ -173,7 +175,7 @@ function exerciseCard(e, i, d) {
         ${exThumb(e.name)}
         <div class="wk-ex-title">
           <button type="button" class="wk-ex-name" data-wk="ex-menu">${esc(e.name)}</button>
-          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="Every set hit the top of the range last time">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight at this gym">Max here · add reps or slow the lowering</span>` : ''}</div>
+          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="${e.lastEffort && e.lastEffort <= 2 ? 'Every set hit the top of the range and it felt easy: two steps up' : 'Every set hit the top of the range last time'}">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight at this gym">Max here · add reps or slow the lowering</span>` : ''}</div>
         </div>
         <button type="button" class="icon-btn" data-wk="guide" aria-label="How to do ${esc(e.name)}" title="How to">${icon('info')}</button>
         <button type="button" class="icon-btn" data-wk="ex-menu" aria-label="Exercise options">${icon('more')}</button>
@@ -454,7 +456,7 @@ function rangeSheet(ex) {
       r = rangeFor(ex.name, { reps: ex.planReps })
     }
     ex.range = r
-    ex.suggest = suggestNext(ex.prev, r, false, gymLoad(ex.name, gymById(shown.gymId || null)))
+    ex.suggest = suggestNext(ex.prev, r, false, { ...gymLoad(ex.name, gymById(shown.gymId || null)), effort: ex.lastEffort || 0 })
     m.close(true); save(); render()
     toast(c === 'save' ? `Rep target ${fmtRange(r)} saved` : 'Using the app’s range')
   })
