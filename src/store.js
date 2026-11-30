@@ -247,6 +247,14 @@ export const muscles = name => D().lookup(name)
 export const isCardio = name => D().lookup(name).primary === 'Cardio'
 export const sortedSessions = () => D().sorted
 export const exerciseIndex = () => D().ex
+// Your own rep target for an exercise (Exercises page or the range chip in a
+// workout), kept on its library entry. '' = use the routine / planner range.
+export const targetReps = name => library().find(e => e.name.toLowerCase() === String(name || '').trim().toLowerCase())?.reps || ''
+export function setTargetReps(name, reps) {
+  const cur = library().find(e => e.name.toLowerCase() === String(name || '').trim().toLowerCase())
+  const { id, guessed, hidden, ...keep } = cur || { name, muscle: muscles(name).primary, secondary: muscles(name).secondary || [] }
+  blobOp('iron_exerciselib', { type: 'upsert', item: { ...keep, name: keep.name || name, reps: String(reps || '').trim() } })
+}
 export const historyFor = name => D().ex.get(String(name || '').trim().toLowerCase()) || null
 export const sessionById = id => state.sessions.find(s => s.id === id) || null
 
@@ -401,7 +409,7 @@ export function todaysPlan(minutes) {
   const { ex } = D()
   const near = sessionsBetween(addDays(t, -2), t)
   const daysTrained = new Set(sessionsBetween(from, t).map(s => s.date)).size
-  return planToday({
+  const p = planToday({
     minutes,
     done: muscleSets(from, t),
     recent: muscleSets(addDays(t, -2), t),
@@ -412,7 +420,10 @@ export function todaysPlan(minutes) {
     equipment: gymEquipment(),
     rest: { main: restFor(true) || 120, short: restFor(false) || 60 },
     targets: planTargets(),
+    weekend: [0, 6].includes(dow(t)),
   })
+  p.exercises = p.exercises.map(e => ({ ...e, reps: targetReps(e.name) || e.reps }))
+  return p
 }
 
 // A short full-body mix for a time-boxed day: balanced across muscles, 2 sets each.

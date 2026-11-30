@@ -286,12 +286,12 @@ export const PLAN_MUSCLES = ['Quads', 'Hamstrings', 'Chest', 'Back', 'Shoulders'
 // goes first when time is short (legs lagging; chest + arms are favourites).
 export const PLAN_TARGETS = { Quads: 12, Hamstrings: 10, Chest: 14, Back: 12, Shoulders: 10, Glutes: 6, Biceps: 10, Triceps: 10, Forearms: 4, Core: 4 }
 export const PLAN_FLOORS = { Quads: 4, Hamstrings: 4, Chest: 4, Back: 4, Shoulders: 4, Glutes: 2, Biceps: 2, Triceps: 2, Forearms: 0, Core: 0 }
-export const PLAN_WEIGHTS = { Quads: 1.3, Hamstrings: 1.3, Chest: 1.3, Back: 1, Shoulders: 0.9, Glutes: 0.6, Biceps: 1.3, Triceps: 1.3, Forearms: 0.5, Core: 0.5 }
+export const PLAN_WEIGHTS = { Quads: 1.3, Hamstrings: 1.3, Chest: 1.3, Back: 1.05, Shoulders: 0.9, Glutes: 0.6, Biceps: 1.3, Triceps: 1.3, Forearms: 0.5, Core: 0.5 }
 export const PLAN_MENU = {
-  Quads: { main: ['Smith Squat', 'Bulgarian Split Squat (Dumbbell)'], iso: 'Leg Extension' },
+  Quads: { main: ['Squat (Dumbbell)', 'Smith Squat', 'Bulgarian Split Squat (Dumbbell)'], iso: 'Leg Extension' },
   Hamstrings: { main: ['Romanian Deadlift (Dumbbell)'], iso: 'Lying Leg Curl (Dumbbell)' },
   Chest: { main: ['Smith Incline Bench', 'Smith Bench Press'], iso: 'Cable Fly Low-High' },
-  Back: { main: ['Lat Pulldown', 'Single Arm Cable Row'], iso: 'Straight-Arm Pulldown' },
+  Back: { main: ['Lat Pulldown', 'Seated Cable Row', 'Single Arm Cable Row'], iso: 'Straight-Arm Pulldown' },
   Shoulders: { main: ['Lateral Raise'], iso: 'Face Pull' },
   Glutes: { main: ['Hip Thrust (Smith Machine)'] },
   Biceps: { main: ['Incline DB Curl', 'EZ Bar Curl'] },
@@ -300,15 +300,25 @@ export const PLAN_MENU = {
   Core: { main: ['Decline Crunch', 'Pallof Press'] },
 }
 // Heavy compounds: long rest, ramp-up sets, never repeated within 2 days.
-const PLAN_ANCHORS = new Set(['smith squat', 'bulgarian split squat (dumbbell)', 'romanian deadlift (dumbbell)', 'smith incline bench', 'smith bench press'])
+const PLAN_ANCHORS = new Set(['squat (dumbbell)', 'smith squat', 'bulgarian split squat (dumbbell)', 'romanian deadlift (dumbbell)', 'smith incline bench', 'smith bench press'])
 const LOWER = new Set(['Quads', 'Hamstrings', 'Glutes'])
 const PER_MUSCLE_CAP = 8   // sets per muscle per session (benefit flattens ~11: Remmert 2025)
 const SESSION_CAP = 24     // total working sets per session (practical)
 const CHANGEOVER = 2       // minutes to walk to the next station, set the weight, get in position
 
-const planReps = (name, anchor, muscle) => anchor ? (/romanian|bulgarian/i.test(name) ? '8–12' : '6–10')
-  : /lateral|wrist|crunch|face pull/i.test(name) ? '12–20'
+const planReps = (name, anchor, muscle) => anchor ? (/romanian|bulgarian|squat \(dumbbell\)/i.test(name) ? '8–12' : '6–10')
+  : /lateral|wrist|crunch|face pull|pushdown|incline db curl|incline curl/i.test(name) ? '12–20'
   : /fly|leg extension|leg curl|straight-arm|extension cable|pallof/i.test(name) || muscle === 'Core' ? '10–15' : '8–12'
+
+// Rep range to aim for when an exercise has none of its own (routine entry,
+// swapped-in or hand-added): the same ranges the planner prescribes.
+export const defaultReps = (name, muscle = '') => planReps(name, PLAN_ANCHORS.has(norm(name)), muscle)
+
+// One side at a time (single arm, Bulgarian, single leg): more setup and
+// twice the sets in effect, so the planner keeps them for Sat/Sun.
+export const isUnilateral = (name, notes = '') => /bulgarian|single[- ](arm|leg)|one[- ]arm|split squat/i.test(name) || /each (leg|arm|side)|per side/i.test(notes || '')
+// Squat variants count as one lift when spacing heavy days.
+const family = n => /squat/.test(norm(n)) ? 'squat' : norm(n)
 
 const zeroMuscles = () => Object.fromEntries(PLAN_MUSCLES.map(m => [m, 0]))
 const round = n => Math.round(n * 10) / 10
@@ -322,11 +332,12 @@ const round = n => Math.round(n * 10) / 10
  * lastDone       name (lower case) → last date done ('' = never), rotates main lifts
  * library        buildLibrary() output · equipment: what the gym has
  * rest           { main, short } seconds from Settings · targets: per-muscle overrides
+ * weekend        Sat/Sun: one-side-at-a-time exercises are allowed (default true)
  */
 export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(), recentNames = new Set(), sessionsLeft = 1,
-  lastDone = () => '', library, equipment, rest = {}, targets = {}, menu = PLAN_MENU }) {
+  lastDone = () => '', library, equipment, rest = {}, targets = {}, menu = PLAN_MENU, weekend = true }) {
   const byName = new Map(library.filter(e => !e.hidden).map(e => [norm(e.name), e]))
-  const usable = n => { const e = byName.get(norm(n)); return e && hasEquipment(e, equipment) ? e : null }
+  const usable = n => { const e = byName.get(norm(n)); return e && hasEquipment(e, equipment) && (weekend || !isUnilateral(e.name, e.notes)) ? e : null }
   const TARGET = { ...PLAN_TARGETS, ...targets }
   const PLENTY = Object.fromEntries(PLAN_MUSCLES.map(m => [m, TARGET[m] + 4]))
   const restMain = (rest.main || 120) / 60, restShort = (rest.short || 60) / 60
@@ -389,8 +400,10 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   const gapOf = level => { const c = credit(list), w = want(level); return Object.fromEntries(PLAN_MUSCLES.map(m => [m, w[m] - c[m]])) }
   const used = n => list.some(e => norm(e.name) === norm(n))
   // Main lift: the option done longest ago, skipping any done in the last 2 days.
-  const mainFor = m => (menu[m]?.main || []).filter(n => usable(n) && !used(n) && !recentNames.has(norm(n)))
-    .sort((a, b) => String(lastDone(norm(a)) || '').localeCompare(String(lastDone(norm(b)) || '')))[0] || null
+  const recentFamilies = new Set([...recentNames].map(family))
+  const uniRank = n => { const e = byName.get(norm(n)); return e && isUnilateral(e.name, e.notes) ? 0 : 1 }
+  const mainFor = m => (menu[m]?.main || []).filter(n => usable(n) && !used(n) && !recentNames.has(norm(n)) && !recentFamilies.has(family(n)))
+    .sort((a, b) => (weekend ? uniRank(a) - uniRank(b) : 0) || String(lastDone(norm(a)) || '').localeCompare(String(lastDone(norm(b)) || '')))[0] || null
 
   const addAtLevel = level => {
     const skipped = new Set()

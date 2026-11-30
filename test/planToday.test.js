@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildLibrary } from '../src/model.js'
-import { planToday, applyEaseBack, easeBack, PLAN_MUSCLES, PLAN_FLOORS, PLAN_TARGETS, GYM_EQUIPMENT } from '../src/planner.js'
+import { planToday, defaultReps, applyEaseBack, easeBack, PLAN_MUSCLES, PLAN_FLOORS, PLAN_TARGETS, GYM_EQUIPMENT } from '../src/planner.js'
 
 const library = buildLibrary([])
 const zero = () => Object.fromEntries(PLAN_MUSCLES.map(m => [m, 0]))
@@ -13,7 +13,7 @@ function week(days, planned) {
   let prevDay = -9, prev = zero(), prevNames = new Set()
   days.forEach((d, i) => {
     const near = d.day - prevDay <= 2
-    const p = planToday({ ...base, minutes: d.minutes, done, recent: near ? prev : zero(), recentNames: near ? prevNames : new Set(),
+    const p = planToday({ ...base, weekend: d.day === 0 || d.day === 6, minutes: d.minutes, done, recent: near ? prev : zero(), recentNames: near ? prevNames : new Set(),
       sessionsLeft: Math.max(1, planned - i), lastDone: n => last.get(n) || '' })
     const credit = Object.fromEntries(PLAN_MUSCLES.map(m => [m, p.week[m].today]))
     for (const m of PLAN_MUSCLES) done[m] += credit[m]
@@ -87,4 +87,34 @@ test('a met target gets nothing more that week', () => {
   const done = { ...zero(), Chest: 20, Triceps: 14, Shoulders: 14 }
   const p = planToday({ ...base, minutes: 45, sessionsLeft: 2, done })
   assert.equal(p.week.Chest.today, 0)
+})
+
+// ── v2.7.3 ──
+test('weekdays never use one-side-at-a-time lifts; weekends may', () => {
+  const uni = /bulgarian|single arm|single-leg|reverse lunge/i
+  for (const minutes of [30, 45, 60]) {
+    const wk = planToday({ ...base, minutes, sessionsLeft: 4, weekend: false })
+    assert.ok(!wk.exercises.some(e => uni.test(e.name)), wk.exercises.map(e => e.name).join(', '))
+  }
+  const we = planToday({ ...base, minutes: 60, sessionsLeft: 4, weekend: true })
+  assert.ok(we.exercises.some(e => uni.test(e.name)), 'weekend plan should include one')
+})
+
+test('a squat yesterday (any variant) keeps the next day from squatting again', () => {
+  const p = planToday({ ...base, minutes: 45, sessionsLeft: 3, weekend: false, recentNames: new Set(['squat (dumbbell)']),
+    recent: { ...zero(), Quads: 2 } })
+  assert.ok(!p.exercises.some(e => /squat/i.test(e.name)), p.exercises.map(e => e.name).join(', '))
+})
+
+test('every plan entry carries a rep range, and defaultReps covers swapped-in lifts', () => {
+  const p = planToday({ ...base, minutes: 60, sessionsLeft: 4, weekend: false })
+  for (const e of p.exercises) assert.match(e.reps, /\d+–\d+/)
+  assert.equal(defaultReps('Squat (Dumbbell)'), '8–12')
+  assert.equal(defaultReps('Tricep Pushdown'), '12–20')
+  assert.equal(defaultReps('Incline DB Curl'), '12–20')
+})
+
+test('back shows up in a 30-minute weekday plan when it is behind', () => {
+  const p = planToday({ ...base, minutes: 30, sessionsLeft: 3, weekend: false, done: { ...zero(), Chest: 4, Quads: 4, Biceps: 3, Triceps: 5 } })
+  assert.ok(p.exercises.some(e => /pulldown|row/i.test(e.name)), p.exercises.map(e => e.name).join(', '))
 })

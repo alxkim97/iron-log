@@ -60,7 +60,42 @@ const db = build()
 const wait = (ms = 120) => new Promise(r => setTimeout(r, ms))
 const copy = x => x == null ? x : JSON.parse(JSON.stringify(x))
 
-export const supa = null
+// Just enough of a Supabase client for Settings → Claude access and the
+// Claude activity page: a connected helper with editing on for 45 minutes
+// and a few logged changes. Demo builds only.
+const demoClaude = () => {
+  const now = Date.now(), iso = ms => new Date(ms).toISOString()
+  const s = db.sessions.slice().sort((a, b) => b.date.localeCompare(a.date))[0]
+  const edited = s && { ...s, exercises: s.exercises.map((e, i) => i ? e : { ...e, sets: [...e.sets, { ...e.sets.at(-1) }] }) }
+  const routine = { days: [{ id: 'd1', name: 'Legs', dow: 3, exercises: [{ name: 'Smith Squat', sets: 3, reps: '6–10' }, { name: 'Leg Extension', sets: 2, reps: '10–15' }] }] }
+  const routine2 = { days: [{ id: 'd1', name: 'Legs', dow: 3, exercises: [{ name: 'Squat (Dumbbell)', sets: 3, reps: '8–12' }, { name: 'Leg Extension', sets: 3, reps: '10–15' }, { name: 'Lying Leg Curl (Dumbbell)', sets: 2, reps: '10–15' }] }] }
+  return {
+    iron_delegates: [{ owner_id: user.id, delegate_id: 'helper', delegate_email: 'you+claude@example.com', can_read: true, edit_until: iso(now + 45 * 60e3), edit_note: 'Fix last week’s rows', created_at: iso(now - 9 * 864e5) }],
+    iron_delegate_log: [
+      s && { id: 'l1', owner_id: user.id, action: 'update', target: 'session', target_id: s.id, before: s, after: edited, created_at: iso(now - 12 * 60e3) },
+      { id: 'l2', owner_id: user.id, action: 'update', target: 'routine', before: routine, after: routine2, created_at: iso(now - 30 * 60e3) },
+      { id: 'l3', owner_id: user.id, action: 'insert', target: 'session', target_id: 'x1', after: { date: addDays(today(), -2), title: 'Pull', program: 'Pull', exercises: [{ name: 'Lat Pulldown', sets: [{ weight: 54, reps: 10 }, { weight: 54, reps: 10 }] }] }, created_at: iso(now - 26 * 3600e3), undone_at: null },
+      { id: 'l4', owner_id: user.id, action: 'delete', target: 'session', target_id: 'x2', before: { date: addDays(today(), -5), title: 'Duplicate import', program: 'Other', exercises: [{ name: 'Lateral Raise', sets: [{ weight: 10, reps: 12 }] }] }, created_at: iso(now - 4 * 864e5), undone_at: iso(now - 4 * 864e5 + 60e3) },
+    ].filter(Boolean),
+  }
+}
+let claudeDb = null
+const query = (table) => {
+  claudeDb ||= demoClaude()
+  const rows = () => copy(claudeDb[table] || [])
+  let patch = null
+  const q = {
+    select: () => q, eq: () => q, order: () => q, limit: () => q, upsert: () => q,
+    update: p => { patch = p; return q },
+    delete: () => { claudeDb[table] = []; return q },
+    then: (ok, bad) => {
+      if (patch) for (const r of claudeDb[table] || []) Object.assign(r, patch)
+      return wait(60).then(() => ({ data: rows(), error: null })).then(ok, bad)
+    },
+  }
+  return q
+}
+export const supa = { from: query, rpc: async () => ({ data: null, error: null }) }
 export const getSession = async () => session
 export const onAuthChange = () => {}
 export const signIn = async () => {}

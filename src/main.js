@@ -13,7 +13,7 @@ import { dayById } from './routine.js'
 import { today, addMonths, monthStart, clock, relDay, daysBetween, dow } from './dates.js'
 import { esc, icon, toast, closeTopModal, modalOpen, openModal, seg } from './ui.js'
 import { applyTheme } from './theme.js'
-import { mountClaudeAccess } from './claudeAccess.js'
+import { mountClaudeAccess, loadClaudeStatus, claudeBanner, claudeConnected, stopClaudeEditing, renderClaudeLog } from './claudeAccess.js'
 import { bodySprite } from './bodymap.js'
 import { initUpdateReload } from './swUpdate.js'
 import { renderAuth, logo } from './views/auth.js'
@@ -65,6 +65,7 @@ async function start() {
 async function load({ quiet = false } = {}) {
   try {
     await loadAll()
+    await loadClaudeStatus().catch(() => {})
   } catch (e) {
     if (!state.loaded) {
       root.innerHTML = `<div class="auth"><div class="auth-card"><h2>Can't reach Iron Log</h2><p class="auth-sub">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">Retry</button></div></div>`
@@ -123,8 +124,9 @@ const NAV = [
   { view: 'routine', label: 'Routine', icon: 'list' },
   { view: 'exercises', label: 'Exercises', icon: 'book' },
   { view: 'settings', label: 'Settings', icon: 'settings' },
+  { view: 'claude', label: 'Claude', icon: 'zap' },
 ]
-const TITLES = { today: 'Today', progress: 'Progress', body: 'Body', routine: 'Routine', exercises: 'Exercises', settings: 'Settings' }
+const TITLES = { today: 'Today', progress: 'Progress', body: 'Body', routine: 'Routine', exercises: 'Exercises', settings: 'Settings', claude: 'Claude activity' }
 const viewTitle = () => state.view === 'settings' && isPhone() ? 'More' : state.view === 'history' ? 'History' : TITLES[state.view]
 
 function content() {
@@ -136,6 +138,7 @@ function content() {
     case 'routine': return renderRoutine()
     case 'exercises': return renderExercises()
     case 'settings': return renderSettings({ isPhone: phone })
+    case 'claude': return renderClaudeLog()
     default: return renderToday({ isPhone: phone })
   }
 }
@@ -163,7 +166,7 @@ function desktopShell() {
         <div class="brand">${logo()}<span>Iron Log</span></div>
         <button class="btn primary block new-btn" data-act="${live ? 'resume' : 'time-sheet'}">${icon('play', 18)} ${live ? 'Resume workout' : 'Start workout'}</button>
         <nav>
-          ${NAV.map(n => `<button class="nav-item${state.view === n.view ? ' on' : ''}" data-act="nav" data-view="${n.view}">${icon(n.icon, 18)}<span>${n.label}</span></button>`).join('')}
+          ${NAV.filter(n => n.view !== 'claude' || claudeConnected() || state.view === 'claude').map(n => `<button class="nav-item${state.view === n.view ? ' on' : ''}" data-act="nav" data-view="${n.view}">${icon(n.icon, 18)}<span>${n.label}</span></button>`).join('')}
         </nav>
         <div class="sidebar-foot">${syncIcon()}<p class="version">v${__APP_VERSION__}</p></div>
       </aside>
@@ -172,6 +175,7 @@ function desktopShell() {
           <h1>${esc(viewTitle())}</h1>
           <div class="topbar-right">${state.view === 'history' ? `<button class="btn soft small" data-act="log-day" data-date="${today()}">${icon('plus', 15)} Log past session</button>` : ''}</div>
         </header>
+        ${claudeBanner(render)}
         ${liveBar()}
         <div class="content view-${state.view}">${content()}</div>
       </main>
@@ -185,9 +189,9 @@ function phoneShell() {
     { view: 'history', label: 'History', icon: 'history' },
     { add: true },
     { view: 'progress', label: 'Progress', icon: 'chart' },
-    { view: 'settings', label: 'More', icon: 'more', also: ['body', 'routine', 'exercises'] },
+    { view: 'settings', label: 'More', icon: 'more', also: ['body', 'routine', 'exercises', 'claude'] },
   ]
-  const back = ['body', 'routine', 'exercises'].includes(state.view)
+  const back = ['body', 'routine', 'exercises', 'claude'].includes(state.view)
   return `
     <div class="shell phone">
       <header class="phone-top">
@@ -195,6 +199,7 @@ function phoneShell() {
         ${state.view === 'today' ? `<div class="brand">${logo()}<span>Iron Log</span></div>` : `<h1>${esc(viewTitle())}</h1>`}
         <div class="phone-top-right">${syncIcon()}</div>
       </header>
+      ${claudeBanner(render)}
       <main class="content view-${state.view}">${content()}</main>
       ${liveBar()}
       <nav class="tabbar">
@@ -221,7 +226,7 @@ function render() {
     const inp = root.querySelector(`[data-input="${focusKey}"]`)
     if (inp) { inp.focus(); try { inp.setSelectionRange(caret, caret) } catch {} }
   }
-  mountClaudeAccess({ reload: load })
+  mountClaudeAccess({ reload: load, rerender: render })
 }
 PHONE.addEventListener('change', render)
 
@@ -282,7 +287,9 @@ function timeSheet(preDayId = null) {
   if (!days.length) return startSheet()
   const last = sortedSessions()[0]
   const gap = last ? daysBetween(last.date, today()) : 0
-  const eb = easeBack(gap)
+  // After 4+ days off, or when the last workout was rated all-out (1–3 days ago).
+  const eb = easeBack(gap) || (last?.effort >= 5 && gap >= 1 && gap <= 3
+    ? { gapDays: gap, dropSets: 1, pct: 10, allOut: true, note: 'Last one was all-out · ~10% lighter, stop 2–3 reps short' } : null)
   const rest = e => restFor(isMainEntry(e))
   const auto = pickDay(days, sortedSessions(), { today: today(), todayDow: dow(today()), daysBetween })
   const v = { minutes: 45, dayId: preDayId || 'smart', ease: !!eb, mix: false }
@@ -309,7 +316,7 @@ function timeSheet(preDayId = null) {
     m.el.innerHTML = `
       <header class="modal-head"><h2>${icon('clock', 18)} How long do you have?</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body">
-        ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>Back after ${gap} days: go easier (1 set less, ~${eb.pct}% lighter)</span></label>` : ''}
+        ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>${eb.allOut ? 'Last workout was all-out' : `Back after ${gap} days`}: go easier (1 set less, ~${eb.pct}% lighter)</span></label>` : ''}
         ${seg('tm-min', String(v.minutes), TIME_CHOICES)}
         ${!smart && v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Quick full-body mix instead</span></label>` : ''}
         <label class="setting-label">Workout</label>
@@ -535,6 +542,9 @@ root.addEventListener('click', async e => {
     case 'export-csv': return exportCsv()
     case 'export-hevy': return exportForHevy()
     case 'sync': await flush(); return load()
+    case 'claude-stop':
+      try { await stopClaudeEditing(); toast('Claude can only read now') } catch (err) { toast(err.message || 'Failed') }
+      return render()
     case 'update': return window.electronAPI?.checkForUpdates()
     case 'signout': await signOut(); return
     case 'copy-sql': navigator.clipboard.writeText(PREFS_SQL).then(() => toast('SQL copied')); return

@@ -2,7 +2,7 @@
 // volume + recovery), plus rename/merge across history.
 import { esc, icon, openModal, confirmBox, toast } from '../ui.js'
 import { state, library, historyFor, blobOp, saveSessions, muscles, routine, setRoutine } from '../store.js'
-import { MUSCLE_KEYS, DEFAULT_LIBRARY } from '../model.js'
+import { MUSCLE_KEYS, DEFAULT_LIBRARY, parseRepRange } from '../model.js'
 import { exThumb } from '../components.js'
 import { agoDays } from '../dates.js'
 
@@ -40,9 +40,12 @@ export function renderExercises() {
     </div>`
 }
 
+// "30-40", "30 to 40", "12" → "30–40" / "12"; anything else → ''
+const repsText = t => { const r = parseRepRange(t); return !r || r[0] > r[1] ? '' : r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}` }
+
 export function editExercise(name, rerender) {
   const cur = name ? (library().find(e => e.name.toLowerCase() === name.toLowerCase()) || { name, muscle: muscles(name).primary, secondary: [] }) : { name: '', muscle: null, secondary: [] }
-  const v = { name: cur.name, muscle: cur.muscle || null, secondary: [...(cur.secondary || [])], equipment: cur.equipment || '', notes: cur.notes || '' }
+  const v = { name: cur.name, muscle: cur.muscle || null, secondary: [...(cur.secondary || [])], equipment: cur.equipment || '', notes: cur.notes || '', reps: cur.reps || '' }
   const used = name ? historyFor(name)?.entries.length || 0 : 0
   const isDefault = name && DEFAULT_LIBRARY.some(e => e.name.toLowerCase() === name.toLowerCase())
   const m = openModal('', { wide: true })
@@ -58,6 +61,7 @@ export function editExercise(name, rerender) {
           <label class="field">Equipment<input data-k="equipment" value="${esc(v.equipment)}" placeholder="Cable, Smith Machine…"></label>
           <label class="field">Notes<input data-k="notes" value="${esc(v.notes)}" placeholder="Setup, cues"></label>
         </div>
+        <label class="field">Rep target <span class="muted small">(empty = the app's range)</span><input data-k="reps" value="${esc(v.reps)}" inputmode="numeric" placeholder="e.g. 8–12 or 30–40" autocomplete="off"></label>
       </div>
       <footer class="modal-foot">
         ${name && !used && !isDefault ? `<button type="button" class="btn ghost danger-text" data-x="hide">${icon('trash', 16)} Remove</button>` : name && !used ? `<button type="button" class="btn ghost" data-x="hide">Hide from picker</button>` : '<span></span>'}
@@ -90,7 +94,7 @@ export function editExercise(name, rerender) {
     blobOp('iron_exerciselib', {
       type: 'upsert',
       replaces: renamed ? name.toLowerCase() : undefined,
-      item: { name: newName, muscle: v.muscle, secondary: v.secondary, equipment: v.equipment.trim(), notes: v.notes.trim() },
+      item: { name: newName, muscle: v.muscle, secondary: v.secondary, equipment: v.equipment.trim(), notes: v.notes.trim(), reps: repsText(v.reps) },
     })
     if (renamed) {
       if (isDefault) blobOp('iron_exerciselib', { type: 'upsert', item: { name, muscle: cur.muscle, secondary: cur.secondary, hidden: true } })

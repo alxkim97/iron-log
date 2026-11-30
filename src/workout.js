@@ -8,10 +8,12 @@
 import { openModal, confirmBox, toast, esc, icon } from './ui.js'
 import {
   state, saveSession, deleteSessions, sessionById, lastFor, bestFor, isCardio, muscles, routine, latestBw, blobOp, historyFor, queuePhotoDelete,
-  activeGym, gymById, gymLoad, setCap, isMainLift, restFor,
+  activeGym, gymById, gymLoad, setCap, isMainLift, restFor, targetReps, setTargetReps,
 } from './store.js'
+import { EFFORT, effortPicker } from './effort.js'
 import { addPhotos, photoImg } from './photos.js'
 import { openGuide } from './guideview.js'
+import { defaultReps } from './planner.js'
 import { PROGRAMS, programColor, parseRepRange, suggestNext, fmtKg, fmtSet, exerciseStats, fmtVol } from './model.js'
 import { dayById, dayForDate } from './routine.js'
 import { today, clock, longDate, relDay, shortDate } from './dates.js'
@@ -42,11 +44,17 @@ const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0 }
 const str = v => v ? fmtKg(v) : ''
 
+// Rep target, most specific first: your own (set on the exercise), then the
+// plan / routine entry, then the routine, then the planner's default.
 function rangeFor(name, entry) {
+  const mine = parseRepRange(targetReps(name))
+  if (mine) return mine
   const own = parseRepRange(entry?.reps)
   if (own) return own
-  for (const d of routine().days) for (const e of d.exercises) if (e.name.toLowerCase() === name.toLowerCase()) return parseRepRange(e.reps)
-  return null
+  for (const d of routine().days) for (const e of d.exercises) if (e.name.toLowerCase() === name.toLowerCase()) { const r = parseRepRange(e.reps); if (r) return r }
+  if (isCardio(name)) return null
+  // Nothing set for it (swapped in, hand-added): show the planner's range so there is always a target.
+  return parseRepRange(defaultReps(name, muscles(name).primary))
 }
 
 function makeExercise(name, { entry = null, date = today(), exceptId = null, count = null, values = false, gymId = activeGym()?.id || null } = {}) {
@@ -61,7 +69,7 @@ function makeExercise(name, { entry = null, date = today(), exceptId = null, cou
     return { uid: uid(), type: prev[i]?.type === 'warmup' ? 'warmup' : 'working', w: values && p ? str(p.weight) : '', r: values && p ? str(p.reps) : '', done: false }
   })
   return {
-    uid: uid(), name, note: '', hint: entry?.notes || '', range, prev,
+    uid: uid(), name, note: '', hint: entry?.notes || '', range, planReps: entry?.reps || '', prev,
     lastDate: last?.date || null,
     suggest: suggestNext(prev, range, isCardio(name), load),
     atMax: !!(load.limit && top >= load.limit),
@@ -165,7 +173,7 @@ function exerciseCard(e, i, d) {
         ${exThumb(e.name)}
         <div class="wk-ex-title">
           <button type="button" class="wk-ex-name" data-wk="ex-menu">${esc(e.name)}</button>
-          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${e.range ? `<span class="mchip ghost">${e.range[0] === e.range[1] ? e.range[0] : `${e.range[0]}–${e.range[1]}`} ${isCardio(e.name) ? 'min' : 'reps'}</span>` : ''}${e.suggest ? `<span class="mchip up" title="Every set hit the top of the range last time">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight at this gym">Max here · add reps or slow the lowering</span>` : ''}</div>
+          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="Every set hit the top of the range last time">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight at this gym">Max here · add reps or slow the lowering</span>` : ''}</div>
         </div>
         <button type="button" class="icon-btn" data-wk="guide" aria-label="How to do ${esc(e.name)}" title="How to">${icon('info')}</button>
         <button type="button" class="icon-btn" data-wk="ex-menu" aria-label="Exercise options">${icon('more')}</button>
@@ -305,6 +313,7 @@ async function onClick(e) {
     case 'del-set': ex.sets.pop(); save(); return render()
     case 'add-ex': return addExercise()
     case 'ex-menu': return exerciseMenu(ex)
+    case 'range': return rangeSheet(ex)
     case 'guide': return openGuide(ex.name)
     case 'map': return openModal(`
       <header class="modal-head"><div><p class="eyebrow">This workout so far</p><h2>${(n => `${n} set${n === 1 ? '' : 's'} logged`)(shown.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0))}</h2></div><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
@@ -384,6 +393,7 @@ function exerciseMenu(ex) {
           <button type="button" data-m="note">${icon('note', 18)} ${ex.note || ex.showNote ? 'Edit note' : 'Add note'}</button>
           <button type="button" data-m="guide">${icon('info', 18)} How to do it</button>
           <button type="button" data-m="swap">${icon('swap', 18)} Replace exercise</button>
+          ${isCardio(ex.name) ? '' : `<button type="button" data-m="reps">${icon('edit', 18)} Rep target: ${ex.range ? fmtRange(ex.range) : 'not set'}</button>`}
           ${activeGym() && !isCardio(ex.name) ? `<button type="button" data-m="cap">${icon('trophy', 18)} ${(c => c ? `Heaviest at ${esc(activeGym().name)}: ${fmtKg(c)} kg` : `Set the heaviest weight at ${esc(activeGym().name)}`)(gymLoad(ex.name).limit)}</button>` : ''}
           ${i > 0 ? `<button type="button" data-m="up">${icon('up', 18)} Move up</button>` : ''}
           ${i < shown.exercises.length - 1 ? `<button type="button" data-m="down">${icon('down', 18)} Move down</button>` : ''}
@@ -397,6 +407,7 @@ function exerciseMenu(ex) {
     m.close(true)
     if (a === 'guide') return openGuide(ex.name)
     if (a === 'cap') return capSheet(ex)
+    if (a === 'reps') return rangeSheet(ex)
     if (a === 'note') { ex.showNote = true; render(); modal.el.querySelector(`[data-ex="${ex.uid}"] .wk-note`)?.focus(); return }
     if (a === 'up' || a === 'down') { const j = a === 'up' ? i - 1 : i + 1; [shown.exercises[i], shown.exercises[j]] = [shown.exercises[j], shown.exercises[i]] }
     if (a === 'remove') {
@@ -414,6 +425,41 @@ function exerciseMenu(ex) {
 }
 
 // Heaviest weight this gym has for one exercise (e.g. a machine's full stack).
+const fmtRange = r => r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`
+
+// Your own rep target for this exercise, saved on it for every workout
+// (e.g. 30–40 on a machine you have already maxed out).
+function rangeSheet(ex) {
+  const mine = targetReps(ex.name)
+  const m = openModal(`
+    <header class="modal-head"><h2>Rep target</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
+    <div class="modal-body">
+      <p class="muted small">For ${esc(ex.name)}, every workout. When every set reaches the top number, Iron Log suggests more weight (or more reps / a slower lowering at the machine's max).</p>
+      <label class="field">Reps, low–high<input id="rt-reps" inputmode="numeric" value="${esc(mine || (ex.range ? fmtRange(ex.range) : ''))}" placeholder="e.g. 8–12" autocomplete="off"></label>
+      <div class="row-end">
+        ${mine ? '<button type="button" class="btn ghost" data-c="clear">Use the app’s range</button>' : ''}
+        <button type="button" class="btn primary" data-c="save">Save</button>
+      </div>
+    </div>`, { cls: 'small' })
+  m.el.addEventListener('click', e => {
+    const c = e.target.closest('[data-c]')?.dataset.c
+    if (!c) return
+    let r = null
+    if (c === 'save') {
+      r = parseRepRange(m.el.querySelector('#rt-reps').value)
+      if (!r || r[0] < 1 || r[1] > 200 || r[0] > r[1]) return toast('Enter reps like 8–12')
+      setTargetReps(ex.name, fmtRange(r))
+    } else {
+      setTargetReps(ex.name, '')
+      r = rangeFor(ex.name, { reps: ex.planReps })
+    }
+    ex.range = r
+    ex.suggest = suggestNext(ex.prev, r, false, gymLoad(ex.name, gymById(shown.gymId || null)))
+    m.close(true); save(); render()
+    toast(c === 'save' ? `Rep target ${fmtRange(r)} saved` : 'Using the app’s range')
+  })
+}
+
 function capSheet(ex) {
   const gym = activeGym()
   const cur = gymLoad(ex.name).limit
@@ -508,6 +554,7 @@ function summary(s, prs) {
         <div><b>${sets}</b><span>sets</span></div>
         <div><b>${esc(fmtVol(s.totalVol || 0))}</b><span>volume</span></div>
       </div>
+      <div class="eff-ask"><p>How hard was it?</p>${effortPicker(s.effort, 'sum-eff')}</div>
       ${prs.length ? `<ul class="pr-list">${prs.map(p => `<li>${icon('trophy', 16)}<div><b>${esc(p.name)}</b><span>${esc(p.what)}</span></div></li>`).join('')}</ul>` : ''}
       <form class="bw-quick">
         <label>Body weight<input name="w" inputmode="decimal" placeholder="${bw ? esc(fmtKg(bw.weight)) : 'kg'}" autocomplete="off"></label>
@@ -520,6 +567,14 @@ function summary(s, prs) {
       </div>
     </div>`, { cls: 'small' + (prs.length ? ' celebrate' : '') })
   let cur = s
+  m.el.querySelector('.eff-ask').onclick = e => {
+    const n = Number(e.target.closest('[data-eff]')?.dataset.eff)
+    if (!n) return
+    cur = saveSession({ ...cur, effort: n })
+    for (const b of m.el.querySelectorAll('[data-eff]')) b.classList.toggle('on', Number(b.dataset.eff) === n)
+    m.el.querySelector('.eff-ask p').textContent = `Saved: ${EFFORT[n - 1].label}`
+    hooks.rerender()
+  }
   m.el.querySelector('[data-sum="photo"]').onclick = async () => {
     const got = await addPhotos(s.id)
     if (!got.length) return

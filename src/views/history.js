@@ -6,6 +6,7 @@ import { photoImg, viewPhotos } from '../photos.js'
 import { openGuide } from '../guideview.js'
 import { programColor, fmtVol, fmtSet, exerciseStats } from '../model.js'
 import { sessionRow, pchip, exThumb } from '../components.js'
+import { effortPicker, effortLabel } from '../effort.js'
 
 export const historyTitle = () => monthYear(state.ui.month || monthStart(today()))
 
@@ -99,6 +100,7 @@ export function openSessionDetail(id, { onEdit, onRepeat, rerender }) {
         <div><b>${sets}</b><span>sets</span></div>
         <div><b>${esc(fmtVol(sessionVol(s)))}</b><span>volume</span></div>
       </div>
+      ${s.source === 'hevy' ? '' : `<div class="eff-ask inline"><p>${s.effort ? `How hard: <b>${effortLabel(s.effort)}</b>` : 'How hard was it? <span class="muted">(not rated)</span>'}</p>${effortPicker(s.effort, 'hist-eff')}</div>`}
       ${muscleBreakdown(s, muscles)}
       ${s.photos?.length ? `<div class="ph-row">${s.photos.map((p, i) => `<button type="button" class="ph-thumb" data-photo-i="${i}">${photoImg(p.path)}</button>`).join('')}</div>` : ''}
       ${s.exercises.map(e => {
@@ -124,6 +126,14 @@ export function openSessionDetail(id, { onEdit, onRepeat, rerender }) {
   m.el.addEventListener('click', async e => {
     const g = e.target.closest('[data-guide]')
     if (g) return openGuide(g.dataset.guide)
+    const eff = Number(e.target.closest('[data-eff]')?.dataset.eff)
+    if (eff) {
+      const cur = sessionById(id)
+      saveSession({ ...cur, effort: cur.effort === eff ? 0 : eff, updatedAt: Date.now() })
+      for (const b of m.el.querySelectorAll('[data-eff]')) b.classList.toggle('on', Number(b.dataset.eff) === (cur.effort === eff ? 0 : eff))
+      m.el.querySelector('.eff-ask p').innerHTML = cur.effort === eff ? 'How hard was it? <span class="muted">(not rated)</span>' : `How hard: <b>${effortLabel(eff)}</b>`
+      return rerender()
+    }
     const ph = e.target.closest('[data-photo-i]')
     if (ph) return viewPhotos(s.photos, Number(ph.dataset.photoI), { date: s.date })
     const link = e.target.closest('[data-ex-link]')

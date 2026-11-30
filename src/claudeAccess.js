@@ -10,6 +10,8 @@
 import { supa } from './data.js'
 import { esc, icon, toast, confirmBox } from './ui.js'
 import { state, saveSession, deleteSessions, setRoutine } from './store.js'
+import { fmtKg } from './model.js'
+import { today, addDays } from './dates.js'
 
 export const CLAUDE_SQL = `-- Iron Log: Claude access (helper account). Safe to run more than once.
 create table if not exists iron_delegates (
@@ -130,14 +132,45 @@ grant execute on function iron_set_routine(uuid, jsonb) to authenticated;`
 
 const me = () => state.session?.user?.id
 
-async function fetchAll() {
+async function fetchAll(limit = 200) {
   const [d, l] = await Promise.all([
     supa.from('iron_delegates').select('*').eq('owner_id', me()).order('created_at'),
-    supa.from('iron_delegate_log').select('*').order('created_at', { ascending: false }).limit(30),
+    supa.from('iron_delegate_log').select('*').eq('owner_id', me()).order('created_at', { ascending: false }).limit(limit),
   ])
   if (d.error) throw d.error
   if (l.error) throw l.error
+  grants = d.data
   return { delegates: d.data, log: l.data }
+}
+
+// ── Presence: who has access right now, for the banner on every page ──
+// Loaded with the rest of the data (and again when the app comes back to
+// the front), so a window opened on another device shows up here too.
+let grants = null, bannerTimer = null
+export async function loadClaudeStatus() {
+  if (!supa || !me()) return
+  const { data, error } = await supa.from('iron_delegates').select('*').eq('owner_id', me())
+  grants = error ? null : data
+}
+export const claudeConnected = () => !!grants?.length
+const editing = () => grants?.find(isEditOpen) || null
+export function claudeBanner(rerender) {
+  const d = editing()
+  clearTimeout(bannerTimer)
+  if (!d) return ''
+  // drop the banner by itself when the window closes
+  bannerTimer = setTimeout(rerender, Math.min(new Date(d.edit_until) - Date.now() + 1000, 2 ** 31 - 1))
+  return `<div class="claude-banner" role="status">
+    <button type="button" class="cb-text" data-act="nav" data-view="claude">${icon('zap', 16)}<span>Claude can edit your workouts and routine until <b>${esc(fmtUntil(d.edit_until))}</b>${d.edit_note ? ` · ${esc(d.edit_note)}` : ''}</span></button>
+    <button type="button" class="cb-stop" data-act="claude-stop">Stop</button>
+  </div>`
+}
+export async function stopClaudeEditing() {
+  const d = editing()
+  if (!d) return
+  await updateDelegate(d.delegate_id, { edit_until: null, edit_note: null })
+  await loadClaudeStatus()
+  cache = null
 }
 const updateDelegate = async (id, patch) => {
   const { error } = await supa.from('iron_delegates').update(patch).eq('owner_id', me()).eq('delegate_id', id)
@@ -156,6 +189,99 @@ function describe(e) {
   const s = e.after || e.before || {}
   const verb = e.action === 'insert' ? 'Added' : e.action === 'update' ? 'Edited' : 'Deleted'
   return `${verb} ${esc(s.title || s.program || 'session')} <span class="muted">(${esc(s.date || '')})</span>`
+}
+
+// What exactly changed, line by line: + added, − removed, ~ changed.
+const setsText = e => (e.sets || []).filter(s => s.type !== 'warmup').map(s => s.weight ? `${fmtKg(s.weight)}×${s.reps}` : `${s.reps}`).join(', ') || 'no sets'
+const planText = e => `${e.sets || '?'} × ${e.reps || '?'}`
+const key = s => String(s || '').trim().toLowerCase()
+export function sessionDiff(b, a) {
+  const out = []
+  if (!b && a) return [['', `${a.date} · ${a.title || a.program || 'session'}`], ...(a.exercises || []).map(e => ['+', `${e.name}: ${setsText(e)}`])]
+  if (b && !a) return [['', `${b.date} · ${b.title || b.program || 'session'}`], ...(b.exercises || []).map(e => ['−', `${e.name}: ${setsText(e)}`])]
+  if (!a || !b) return out
+  for (const [k, label] of [['date', 'Date'], ['title', 'Title'], ['program', 'Program'], ['duration', 'Minutes']])
+    if (String(b[k] ?? '') !== String(a[k] ?? '')) out.push(['~', `${label}: ${b[k] || '—'} → ${a[k] || '—'}`])
+  if ((b.notes || '') !== (a.notes || '')) out.push(['~', 'Notes changed'])
+  if ((b.effort || 0) !== (a.effort || 0)) out.push(['~', `Effort: ${b.effort || '—'} → ${a.effort || '—'}`])
+  const before = new Map((b.exercises || []).map(e => [key(e.name), e])), after = new Map((a.exercises || []).map(e => [key(e.name), e]))
+  for (const e of a.exercises || []) {
+    const o = before.get(key(e.name))
+    if (!o) out.push(['+', `${e.name}: ${setsText(e)}`])
+    else if (setsText(o) !== setsText(e)) out.push(['~', `${e.name}: ${setsText(o)} → ${setsText(e)}`])
+  }
+  for (const e of b.exercises || []) if (!after.has(key(e.name))) out.push(['−', `${e.name}: ${setsText(e)}`])
+  return out.length ? out : [['', 'No visible change']]
+}
+export function routineDiff(b, a) {
+  const out = []
+  const bd = new Map((b?.days || []).map(d => [d.id || key(d.name), d])), ad = new Map((a?.days || []).map(d => [d.id || key(d.name), d]))
+  for (const [id, d] of ad) {
+    const o = bd.get(id)
+    if (!o) { out.push(['+', `Day ${d.name}: ${(d.exercises || []).map(e => e.name).join(', ') || 'empty'}`]); continue }
+    if (o.name !== d.name) out.push(['~', `Day renamed: ${o.name} → ${d.name}`])
+    if ((o.dow ?? null) !== (d.dow ?? null)) out.push(['~', `${d.name}: weekday changed`])
+    const oe = new Map((o.exercises || []).map(e => [key(e.name), e])), ne = new Map((d.exercises || []).map(e => [key(e.name), e]))
+    for (const e of d.exercises || []) {
+      const x = oe.get(key(e.name))
+      if (!x) out.push(['+', `${d.name}: ${e.name} ${planText(e)}`])
+      else if (planText(x) !== planText(e)) out.push(['~', `${d.name}: ${e.name} ${planText(x)} → ${planText(e)}`])
+    }
+    for (const e of o.exercises || []) if (!ne.has(key(e.name))) out.push(['−', `${d.name}: ${e.name}`])
+  }
+  for (const [id, d] of bd) if (!ad.has(id)) out.push(['−', `Day ${d.name} removed`])
+  return out.length ? out : [['', 'No visible change']]
+}
+const diffOf = e => e.target === 'routine' ? routineDiff(e.before, e.after) : sessionDiff(e.before, e.after)
+const ACT_ICON = { insert: 'plus', update: 'edit', delete: 'trash' }
+const timeOf = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+function dayLabel(iso) {
+  const d = new Date(iso), ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return ymd === today() ? 'Today' : ymd === addDays(today(), -1) ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
+function logEntry(e, { details = true } = {}) {
+  const lines = details ? diffOf(e) : []
+  const changes = lines.filter(([k]) => k).length
+  return `<div class="ca-entry${e.undone_at ? ' undone' : ''}">
+    <div class="ca-entry-head">
+      <span class="ca-ico act-${esc(e.action)}">${icon(ACT_ICON[e.action] || 'edit', 15)}</span>
+      <div class="ca-entry-main"><div>${describe(e)}</div><div class="muted small">${details ? esc(timeOf(e.created_at)) : esc(`${dayLabel(e.created_at)} ${timeOf(e.created_at)}`)}${e.undone_at ? ' · undone' : ''}</div></div>
+      ${e.undone_at ? '' : `<button class="btn small ghost" data-ca="undo" data-id="${esc(e.id)}">Undo</button>`}
+    </div>
+    ${lines.length ? `<details class="ca-diff"><summary>${changes > 1 ? `${changes} changes` : 'Details'}</summary><ul>${lines.map(([k, t]) => `<li class="${k === '+' ? 'add' : k === '−' ? 'del' : k === '~' ? 'chg' : ''}"><i>${k || '·'}</i>${esc(t)}</li>`).join('')}</ul></details>` : ''}
+  </div>`
+}
+
+// ── Claude activity page (Settings → Claude access → See all activity) ──
+export function renderClaudeLog() {
+  return `<div class="ca-page" data-claude-log>${pageBody()}</div>`
+}
+function pageBody() {
+  if (failed) return `<section class="card"><p class="muted">Claude access isn't set up yet. Open Settings → Claude access to set it up.</p><button class="btn soft" data-act="nav" data-view="settings">Open Settings</button></section>`
+  if (!cache) return '<p class="muted">Loading…</p>'
+  const d = cache.delegates[0]
+  const filter = state.ui.calog || 'all'
+  const shown = cache.log.filter(e => filter === 'all' || (filter === 'routine' ? e.target === 'routine' : e.target !== 'routine'))
+  const groups = []
+  for (const e of shown) {
+    const g = dayLabel(e.created_at)
+    if (groups.at(-1)?.[0] !== g) groups.push([g, []])
+    groups.at(-1)[1].push(e)
+  }
+  const open = isEditOpen(d)
+  return `
+    <section class="card ca-status${open ? ' on' : ''}">
+      ${d ? `
+        <div class="ca-stat-row"><span class="ca-dot${d.can_read || open ? ' on' : ''}"></span><b>Reading</b><span class="muted">${d.can_read || open ? 'On: workouts, routine, body weight, check-ins' : 'Off'}</span></div>
+        <div class="ca-stat-row"><span class="ca-dot${open ? ' on edit' : ''}"></span><b>Editing</b><span class="muted">${open ? `On until ${esc(fmtUntil(d.edit_until))}${d.edit_note ? ` · ${esc(d.edit_note)}` : ''}` : 'Off'}</span>
+          ${open ? '<button class="btn small soft" data-ca="stop">Stop now</button>' : '<button class="btn small ghost" data-act="nav" data-view="settings">Allow in Settings</button>'}</div>
+        <p class="muted small">Helper account: ${esc(d.delegate_email)}</p>`
+      : '<p class="muted">No helper account connected. Connect one in Settings → Claude access.</p>'}
+    </section>
+    <div class="ca-filter">${[['all', 'All'], ['sessions', 'Workouts'], ['routine', 'Routine']].map(([k, l]) => `<button class="fchip${filter === k ? ' on' : ''}" data-ca="filter" data-f="${k}">${l}</button>`).join('')}
+      <button class="btn small ghost" data-ca="reload-data">${icon('sync', 14)} Load Claude's changes</button></div>
+    ${groups.length ? groups.map(([g, list]) => `<h3 class="ca-day">${esc(g)}</h3><div class="ca-list">${list.map(e => logEntry(e)).join('')}</div>`).join('')
+      : `<p class="muted">${cache.log.length ? 'Nothing in this filter.' : 'Claude hasn’t changed anything yet. Everything it does will show here, with Undo.'}</p>`}`
 }
 
 // Undo goes through the normal store, so this device updates at once and
@@ -201,26 +327,31 @@ function cardBody() {
          <input class="ca-note" data-ca-note placeholder="What for? e.g. apply the new legs day (optional)">
          <div class="row-gap"><button class="btn soft" data-ca="win" data-w="1h">1 hour</button><button class="btn soft" data-ca="win" data-w="today">Rest of today</button><button class="btn soft" data-ca="win" data-w="24h">24 hours</button></div>`}
     <label class="setting-label" style="margin-top:16px">Claude activity</label>
-    ${cache.log.length ? `<div class="list">${cache.log.map(e => `
-      <div class="ca-log"><div><div>${describe(e)}</div><div class="muted small">${esc(new Date(e.created_at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div></div>
-      ${e.undone_at ? '<span class="muted small">Undone</span>' : `<button class="btn small ghost" data-ca="undo" data-id="${esc(e.id)}">Undo</button>`}</div>`).join('')}</div>
-      <div class="row-gap"><button class="btn small ghost" data-ca="reload-data">${icon('sync', 14)} Load Claude's changes</button></div>`
+    ${cache.log.length ? `<div class="ca-list">${cache.log.slice(0, 5).map(e => logEntry(e, { details: false })).join('')}</div>`
     : '<p class="muted small">No changes yet.</p>'}
+    <div class="row-gap"><button class="btn small soft" data-act="nav" data-view="claude">${icon('list', 14)} See all activity${cache.log.length > 5 ? ` (${cache.log.length})` : ''}</button></div>
     <div class="row-gap"><button class="btn small ghost" data-ca="remove">Disconnect</button></div>`
 }
 
-const redraw = () => { const el = document.querySelector('[data-claude-access]'); if (el) el.innerHTML = cardBody() }
+const redraw = () => {
+  const el = document.querySelector('[data-claude-access]'); if (el) el.innerHTML = cardBody()
+  const pg = document.querySelector('[data-claude-log]'); if (pg) pg.innerHTML = pageBody()
+}
 async function refresh() {
   if (loading || !supa) return
   loading = true
+  const wasOpen = !!editing()
   try { cache = await fetchAll(); failed = false } catch { failed = true }
   loading = false
   redraw()
+  if (!!editing() !== wasOpen) onStatusChange?.()
 }
 
 // Called after every render; fetches once per visit to Settings.
-export function mountClaudeAccess({ reload }) {
-  const el = document.querySelector('[data-claude-access]')
+let onStatusChange = null
+export function mountClaudeAccess({ reload, rerender }) {
+  onStatusChange = rerender
+  const el = document.querySelector('[data-claude-access]') || document.querySelector('[data-claude-log]')
   if (!el) { cache = null; failed = false; return }
   if (!cache && !failed) refresh()
   if (el.dataset.bound) return
@@ -245,6 +376,7 @@ export function mountClaudeAccess({ reload }) {
     const k = b.dataset.ca
     if (k === 'copy-sql') return navigator.clipboard.writeText(CLAUDE_SQL).then(() => toast('SQL copied'))
     if (k === 'refresh') { failed = false; return refresh() }
+    if (k === 'filter') { state.ui.calog = b.dataset.f; return redraw() }
     if (k === 'reload-data') return reload()
     if (k === 'stop') return run(() => updateDelegate(d.delegate_id, { edit_until: null, edit_note: null }), 'Direct editing stopped')
     if (k === 'win') {
