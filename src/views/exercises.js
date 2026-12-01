@@ -94,7 +94,7 @@ export function editExercise(name, rerender) {
     blobOp('iron_exerciselib', {
       type: 'upsert',
       replaces: renamed ? name.toLowerCase() : undefined,
-      item: { name: newName, muscle: v.muscle, secondary: v.secondary, equipment: v.equipment.trim(), notes: v.notes.trim(), reps: repsText(v.reps) },
+      item: { name: newName, muscle: v.muscle, secondary: v.secondary, equipment: v.equipment.trim(), notes: v.notes.trim(), reps: repsText(v.reps), ...(cur?.max ? { max: cur.max } : {}) },
     })
     if (renamed) {
       if (isDefault) blobOp('iron_exerciselib', { type: 'upsert', item: { name, muscle: cur.muscle, secondary: cur.secondary, hidden: true } })

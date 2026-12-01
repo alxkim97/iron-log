@@ -360,16 +360,22 @@ export function deleteGym(id) {
 }
 
 // Heaviest weight and increment for an exercise at a gym: a per-exercise
-// cap beats the equipment-wide range.
+// cap beats the equipment-wide range. No gym set up: the exercise's own max
+// (library `max`, e.g. the cable stack) still stops the weight hints.
 export function gymLoad(name, gym = activeGym()) {
-  if (!gym) return {}
   const entry = library().find(e => e.name.toLowerCase() === String(name).toLowerCase())
+  const own = Number(entry?.max) || null
+  if (!gym) return own ? { limit: own } : {}
   const w = String(entry?.equipment || '').split(/[,/]/).map(s => gym.weights?.[s.trim()]).find(Boolean) || {}
-  return { limit: gym.caps?.[String(name).toLowerCase()] || w.max || null, step: w.step || null }
+  return { limit: gym.caps?.[String(name).toLowerCase()] || own || w.max || null, step: w.step || null }
 }
 export function setCap(name, kg) {
   const g = activeGym()
-  if (!g) return
+  if (!g) {
+    const cur = library().find(e => e.name.toLowerCase() === String(name || '').trim().toLowerCase())
+    const { id, guessed, hidden, max, ...keep } = cur || { name, muscle: muscles(name).primary, secondary: muscles(name).secondary || [] }
+    return blobOp('iron_exerciselib', { type: 'upsert', item: { ...keep, name: keep.name || name, ...(kg > 0 ? { max: kg } : {}) } })
+  }
   const caps = { ...(g.caps || {}) }
   if (kg > 0) caps[name.toLowerCase()] = kg
   else delete caps[name.toLowerCase()]

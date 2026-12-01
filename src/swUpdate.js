@@ -20,6 +20,20 @@ export function initUpdateReload({ isBusy }) {
     if (isBusy()) { pending = true; return }
     reload()
   })
-  document.addEventListener('visibilitychange', () => { if (pending && document.visibilityState === 'hidden' && !isBusy()) reload() })
-  navigator.serviceWorker.getRegistration().then(reg => { if (reg) setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000) }).catch(() => {})
+  // An iPhone home-screen app is resumed, not reloaded, so the hourly check
+  // alone left it on an old version for days. Also check each time it comes
+  // back on screen (at most every 5 min); the new version then loads at once.
+  let lastCheck = 0
+  const check = () => {
+    if (Date.now() - lastCheck < 5 * 60 * 1000) return
+    lastCheck = Date.now()
+    navigator.serviceWorker.getRegistration().then(reg => reg?.update()).catch(() => {})
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') return check()
+    if (pending && !isBusy()) reload()
+  })
+  window.addEventListener('focus', check)
+  check()
+  setInterval(() => { lastCheck = 0; check() }, 60 * 60 * 1000)
 }

@@ -175,7 +175,7 @@ function exerciseCard(e, i, d) {
         ${exThumb(e.name)}
         <div class="wk-ex-title">
           <button type="button" class="wk-ex-name" data-wk="ex-menu">${esc(e.name)}</button>
-          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="${e.lastEffort && e.lastEffort <= 2 ? 'Every set hit the top of the range and it felt easy: two steps up' : 'Every set hit the top of the range last time'}">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight at this gym">Max here · add reps or slow the lowering</span>` : ''}</div>
+          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="${e.lastEffort && e.lastEffort <= 2 ? 'Every set hit the top of the range and it felt easy: two steps up' : 'Every set hit the top of the range last time'}">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight available">Max here · add reps or slow the lowering</span>` : ''}</div>
         </div>
         <button type="button" class="icon-btn" data-wk="guide" aria-label="How to do ${esc(e.name)}" title="How to">${icon('info')}</button>
         <button type="button" class="icon-btn" data-wk="ex-menu" aria-label="Exercise options">${icon('more')}</button>
@@ -396,7 +396,7 @@ function exerciseMenu(ex) {
           <button type="button" data-m="guide">${icon('info', 18)} How to do it</button>
           <button type="button" data-m="swap">${icon('swap', 18)} Replace exercise</button>
           ${isCardio(ex.name) ? '' : `<button type="button" data-m="reps">${icon('edit', 18)} Rep target: ${ex.range ? fmtRange(ex.range) : 'not set'}</button>`}
-          ${activeGym() && !isCardio(ex.name) ? `<button type="button" data-m="cap">${icon('trophy', 18)} ${(c => c ? `Heaviest at ${esc(activeGym().name)}: ${fmtKg(c)} kg` : `Set the heaviest weight at ${esc(activeGym().name)}`)(gymLoad(ex.name).limit)}</button>` : ''}
+          ${!isCardio(ex.name) ? `<button type="button" data-m="cap">${icon('trophy', 18)} ${(c => c ? `Heaviest ${placeName()}: ${fmtKg(c)} kg` : `Set the heaviest weight ${placeName()}`)(gymLoad(ex.name).limit)}</button>` : ''}
           ${i > 0 ? `<button type="button" data-m="up">${icon('up', 18)} Move up</button>` : ''}
           ${i < shown.exercises.length - 1 ? `<button type="button" data-m="down">${icon('down', 18)} Move down</button>` : ''}
           <button type="button" data-m="remove" class="danger-text">${icon('trash', 18)} Remove exercise</button>
@@ -462,12 +462,12 @@ function rangeSheet(ex) {
   })
 }
 
+const placeName = () => activeGym() ? `at ${esc(activeGym().name)}` : 'on this machine'
 function capSheet(ex) {
-  const gym = activeGym()
   const cur = gymLoad(ex.name).limit
   const used = Math.max(0, ...ex.sets.map(s => num(s.w)), ...ex.prev.map(s => s.weight))
   const m = openModal(`
-    <header class="modal-head"><h2>Heaviest at ${esc(gym.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
+    <header class="modal-head"><h2>Heaviest ${placeName()}</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
     <div class="modal-body">
       <p class="muted small">For ${esc(ex.name)}. Once you reach it, Iron Log stops suggesting more weight and suggests more reps or a slower lowering instead.</p>
       <label class="field">Heaviest weight, kg<input id="cap-kg" inputmode="decimal" value="${cur ? esc(fmtKg(cur)) : used ? esc(fmtKg(used)) : ''}" autocomplete="off"></label>
@@ -486,7 +486,7 @@ function capSheet(ex) {
     ex.atMax = !!(kg && top >= kg)
     if (kg && ex.suggest > kg) ex.suggest = null
     m.close(true); save(); render()
-    toast(kg ? `Saved: ${fmtKg(kg)} kg max at ${gym.name}` : 'Max removed')
+    toast(kg ? `Saved: ${fmtKg(kg)} kg max` : 'Max removed')
   })
 }
 
