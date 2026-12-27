@@ -3,7 +3,7 @@ import { isConfigured } from './config.js'
 import { getSession, onAuthChange, signOut, isMissingTable } from './data.js'
 import {
   state, saveDevice, restoreCache, clearLocal, loadAll, flush, setOnChange, setPrefs, blobOp, routine, sortedSessions, achievements,
-  holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody, todaysPlan,
+  holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody, todaysPlan, queuePhotoDelete,
 } from './store.js'
 import { editGym, gymChips } from './views/gyms.js'
 import { fitToTime, isMainEntry, exerciseMinutes, pickDay, easeBack, applyEaseBack } from './planner.js'
@@ -22,7 +22,8 @@ import { renderHistory, historyTitle, openSessionDetail, openPhoto } from './vie
 import { renderProgress } from './views/progress.js'
 import { renderBody } from './views/body.js'
 import { renderRoutine, editDay, resetRoutine, planBuilder, loadAB } from './views/routine.js'
-import { renderExercises, editExercise } from './views/exercises.js'
+import { renderExercises, editExercise, gymPhotos } from './views/exercises.js'
+import { addPhotos, viewPhotos } from './photos.js'
 import { renderSettings, syncLine, PREFS_SQL, PHOTOS_SQL } from './views/settings.js'
 import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen } from './workout.js'
 import { importHevy, importBackup, exportBackup, exportCsv, exportForHevy } from './importer.js'
@@ -529,6 +530,22 @@ root.addEventListener('click', async e => {
     case 'lib-new': return editExercise(null, render)
     case 'lib-edit': return editExercise(name, render)
     case 'lib-m': state.ui.libm = value; return render()
+    case 'gym-photo-add': {
+      const got = await addPhotos('gym')
+      if (!got.length) return
+      setPrefs({ gymPhotos: [...gymPhotos(), ...got] })
+      toast(`${got.length} photo${got.length === 1 ? '' : 's'} added`)
+      return render()
+    }
+    case 'gym-photo-view': return viewPhotos(gymPhotos(), Number(el.dataset.i))
+    case 'gym-photo-del': {
+      const list = [...gymPhotos()], [p] = list.splice(Number(el.dataset.i), 1)
+      if (!p) return
+      setPrefs({ gymPhotos: list })
+      queuePhotoDelete([p.path])
+      toast('Photo removed')
+      return render()
+    }
     case 'rest': setPrefs({ restSecs: Number(value) }); return render()
     case 'priority-muscle': {
       const cur = state.prefs.priorityMuscles || []

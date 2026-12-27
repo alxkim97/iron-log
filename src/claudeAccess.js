@@ -9,7 +9,7 @@
 // listed here with Undo.
 import { supa } from './data.js'
 import { esc, icon, toast, confirmBox } from './ui.js'
-import { state, saveSession, deleteSessions, setRoutine } from './store.js'
+import { state, saveSession, deleteSessions, setRoutine, blobOp } from './store.js'
 import { fmtKg } from './model.js'
 import { today, addDays } from './dates.js'
 
@@ -128,7 +128,39 @@ begin
     values (owner, auth.uid(), 'update', 'routine', old_routine, new_routine);
 end $$;
 revoke all on function iron_set_routine(uuid, jsonb) from public, anon;
-grant execute on function iron_set_routine(uuid, jsonb) to authenticated;`
+grant execute on function iron_set_routine(uuid, jsonb) to authenticated;
+
+-- Photos (gym + workout photos in the iron-photos bucket): the helper may
+-- view them while reading is on. It can't upload, change or delete them.
+drop policy if exists "iron photos delegate read" on storage.objects;
+create policy "iron photos delegate read" on storage.objects for select to authenticated
+  using (bucket_id = 'iron-photos' and exists (select 1 from iron_delegates d
+    where d.owner_id::text = (storage.foldername(name))[1] and d.delegate_id = auth.uid()
+      and (d.can_read or d.edit_until > now())));
+
+-- Exercise library: one exercise at a time (machine, max weight, reps, muscle),
+-- inside the editing window, logged with the old entry for Undo.
+create or replace function iron_set_exercise(owner uuid, item jsonb) returns void
+language plpgsql security definer set search_path = public as $
+declare k text; old_lib jsonb; old_item jsonb; new_lib jsonb; clean jsonb;
+begin
+  if not iron_can_edit(owner) then raise exception 'Direct editing is off'; end if;
+  k := lower(trim(coalesce(item ->> 'name', '')));
+  if k = '' then raise exception 'Exercise needs a name'; end if;
+  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into clean from jsonb_each(item)
+    where key in ('name', 'muscle', 'secondary', 'equipment', 'notes', 'reps', 'max', 'hidden');
+  select data into old_lib from iron_exerciselib where user_id = owner;
+  if jsonb_typeof(old_lib) is distinct from 'array' then old_lib := '[]'::jsonb; end if;
+  select x into old_item from jsonb_array_elements(old_lib) x where lower(trim(x ->> 'name')) = k limit 1;
+  select coalesce(jsonb_agg(x), '[]'::jsonb) into new_lib from jsonb_array_elements(old_lib) x where lower(trim(x ->> 'name')) <> k;
+  new_lib := new_lib || jsonb_build_array(clean);
+  insert into iron_exerciselib (user_id, data) values (owner, new_lib)
+    on conflict (user_id) do update set data = new_lib, updated_at = now();
+  insert into iron_delegate_log (owner_id, actor_id, action, target, target_id, before, after)
+    values (owner, auth.uid(), case when old_item is null then 'insert' else 'update' end, 'exercise', k, old_item, clean);
+end $;
+revoke all on function iron_set_exercise(uuid, jsonb) from public, anon;
+grant execute on function iron_set_exercise(uuid, jsonb) to authenticated;`
 
 const me = () => state.session?.user?.id
 
@@ -186,6 +218,7 @@ function fmtUntil(iso) {
 
 function describe(e) {
   if (e.target === 'routine') return 'Changed your routine'
+  if (e.target === 'exercise') return `${e.before ? 'Edited' : 'Added'} exercise <b>${esc((e.after || e.before || {}).name || e.target_id)}</b>`
   const s = e.after || e.before || {}
   const verb = e.action === 'insert' ? 'Added' : e.action === 'update' ? 'Edited' : 'Deleted'
   return `${verb} ${esc(s.title || s.program || 'session')} <span class="muted">(${esc(s.date || '')})</span>`
@@ -232,7 +265,15 @@ export function routineDiff(b, a) {
   for (const [id, d] of bd) if (!ad.has(id)) out.push(['−', `Day ${d.name} removed`])
   return out.length ? out : [['', 'No visible change']]
 }
-const diffOf = e => e.target === 'routine' ? routineDiff(e.before, e.after) : sessionDiff(e.before, e.after)
+// Exercise library entry: field by field.
+const EX_FIELDS = [['muscle', 'Muscle'], ['secondary', 'Also works'], ['equipment', 'Machine'], ['max', 'Heaviest weight'], ['reps', 'Rep target'], ['notes', 'Notes'], ['hidden', 'Hidden']]
+const exVal = v => Array.isArray(v) ? v.join(', ') : v === undefined || v === null || v === '' ? '—' : String(v)
+export function exerciseDiff(b, a) {
+  const out = []
+  for (const [k, label] of EX_FIELDS) if (exVal(b?.[k]) !== exVal(a?.[k])) out.push([b ? '~' : '+', `${label}: ${b ? `${exVal(b?.[k])} → ` : ''}${exVal(a?.[k])}`])
+  return out.length ? out : [['', 'No visible change']]
+}
+const diffOf = e => e.target === 'routine' ? routineDiff(e.before, e.after) : e.target === 'exercise' ? exerciseDiff(e.before, e.after) : sessionDiff(e.before, e.after)
 const ACT_ICON = { insert: 'plus', update: 'edit', delete: 'trash' }
 const timeOf = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 function dayLabel(iso) {
@@ -261,7 +302,7 @@ function pageBody() {
   if (!cache) return '<p class="muted">Loading…</p>'
   const d = cache.delegates[0]
   const filter = state.ui.calog || 'all'
-  const shown = cache.log.filter(e => filter === 'all' || (filter === 'routine' ? e.target === 'routine' : e.target !== 'routine'))
+  const shown = cache.log.filter(e => filter === 'all' || (filter === 'routine' ? e.target !== 'session' : e.target === 'session'))
   const groups = []
   for (const e of shown) {
     const g = dayLabel(e.created_at)
@@ -278,7 +319,7 @@ function pageBody() {
         <p class="muted small">Helper account: ${esc(d.delegate_email)}</p>`
       : '<p class="muted">No helper account connected. Connect one in Settings → Claude access.</p>'}
     </section>
-    <div class="ca-filter">${[['all', 'All'], ['sessions', 'Workouts'], ['routine', 'Routine']].map(([k, l]) => `<button class="fchip${filter === k ? ' on' : ''}" data-ca="filter" data-f="${k}">${l}</button>`).join('')}
+    <div class="ca-filter">${[['all', 'All'], ['sessions', 'Workouts'], ['routine', 'Routine & exercises']].map(([k, l]) => `<button class="fchip${filter === k ? ' on' : ''}" data-ca="filter" data-f="${k}">${l}</button>`).join('')}
       <button class="btn small ghost" data-ca="reload-data">${icon('sync', 14)} Load Claude's changes</button></div>
     ${groups.length ? groups.map(([g, list]) => `<h3 class="ca-day">${esc(g)}</h3><div class="ca-list">${list.map(e => logEntry(e)).join('')}</div>`).join('')
       : `<p class="muted">${cache.log.length ? 'Nothing in this filter.' : 'Claude hasn’t changed anything yet. Everything it does will show here, with Undo.'}</p>`}`
@@ -288,6 +329,11 @@ function pageBody() {
 // the change syncs like any other edit.
 function undo(e) {
   if (e.target === 'routine') { if (!e.before) throw new Error('No earlier routine to go back to'); setRoutine(e.before); return }
+  if (e.target === 'exercise') {
+    if (e.before) blobOp('iron_exerciselib', { type: 'upsert', item: e.before })
+    else blobOp('iron_exerciselib', { type: 'remove', key: e.target_id })
+    return
+  }
   if (e.action === 'insert') deleteSessions([e.target_id])
   else saveSession({ ...e.before, id: e.target_id })
 }

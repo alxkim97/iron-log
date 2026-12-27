@@ -15,9 +15,12 @@
 //   node scripts/iron-claude.js delete-session <id>          (window only)
 //   node scripts/iron-claude.js routine [--out file.json]
 //   node scripts/iron-claude.js set-routine <file.json>      (window only)
+//   node scripts/iron-claude.js photos [--out dir] [--all]   gym photos (+ workout photos with --all) → files
+//   node scripts/iron-claude.js set-exercise '<json>'|<file> one library entry: name, muscle, secondary,
+//                                equipment, notes, reps, max (window only; logged, undoable)
 
 import { createClient } from '@supabase/supabase-js'
-import { readFileSync, writeFileSync, existsSync } from 'fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config.js'
@@ -149,6 +152,39 @@ switch (cmd) {
     console.log(`Routine saved: ${r.days.map(d => `${d.name} (${d.exercises.length})`).join(', ')}`)
     break
   }
+  case 'photos': {
+    const dir = flag(args, '--out') || join(dirname(fileURLToPath(import.meta.url)), '..', '.claude-photos')
+    mkdirSync(dir, { recursive: true })
+    const prefs = await blob(ctx, 'iron_prefs')
+    const list = (Array.isArray(prefs?.gymPhotos) ? prefs.gymPhotos : []).map(p => ({ ...p, kind: 'gym' }))
+    if (args.includes('--all')) for (const x of await fetchSessions(ctx)) for (const p of x.photos || []) list.push({ ...p, kind: 'workout', date: x.date, session: x.id })
+    const index = []
+    for (const p of list) {
+      const { data, error } = await ctx.supa.storage.from('iron-photos').download(p.path)
+      if (error) { console.log(`✗ ${p.path}: ${error.message || 'no access (run the latest Claude access SQL)'}`); continue }
+      const file = join(dir, `${p.kind}-${p.date || new Date(p.at || 0).toISOString().slice(0, 10)}-${p.path.split('/').pop()}`)
+      writeFileSync(file, Buffer.from(await data.arrayBuffer()))
+      index.push({ ...p, file })
+      console.log(`${p.kind} ${new Date(p.at || 0).toLocaleString('en-GB')} → ${file}`)
+    }
+    writeFileSync(join(dir, 'index.json'), JSON.stringify(index, null, 2))
+    console.log(`${index.length}/${list.length} photos saved`)
+    break
+  }
+  case 'set-exercise': {
+    requireEdit(ctx)
+    const raw = args[0] || ''
+    const item = raw.trim().startsWith('{') ? JSON.parse(raw) : readJson(raw)
+    if (!item?.name) fail('Needs a name')
+    const lib = (await blob(ctx, 'iron_exerciselib')) || []
+    const old = lib.find(x => String(x.name || '').trim().toLowerCase() === item.name.trim().toLowerCase())
+    const next = { ...(old || {}), ...item }
+    if (next.max != null && !(Number(next.max) > 0)) fail('max must be a weight in kg')
+    const { error } = await ctx.supa.rpc('iron_set_exercise', { owner: ctx.owner, item: next })
+    if (error) fail(error.message)
+    console.log(`${old ? 'Updated' : 'Added'} ${next.name}: ${JSON.stringify(next)}`)
+    break
+  }
   default:
-    fail('Commands: status, export, sessions, session, put-session, delete-session, routine, set-routine')
+    fail('Commands: status, export, sessions, session, put-session, delete-session, routine, set-routine, photos, set-exercise')
 }

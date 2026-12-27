@@ -16,3 +16,4 @@ Thumbs.db
 .iron-session.json
 scripts/planner-proto/out.json
 .vapid-keys.txt
+.claude-photos/

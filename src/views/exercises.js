@@ -5,6 +5,23 @@ import { state, library, historyFor, blobOp, saveSessions, muscles, routine, set
 import { MUSCLE_KEYS, DEFAULT_LIBRARY, parseRepRange } from '../model.js'
 import { exThumb } from '../components.js'
 import { agoDays } from '../dates.js'
+import { photoImg } from '../photos.js'
+
+// Photos of the gym's machines and weights, for Claude to look at and fix the
+// library from (prefs.gymPhotos = [{ path, at }]). Files live in the private
+// iron-photos bucket under <user id>/gym/.
+export const gymPhotos = () => Array.isArray(state.prefs.gymPhotos) ? state.prefs.gymPhotos : []
+function gymPhotosCard() {
+  const list = gymPhotos()
+  return `
+    <section class="card gym-photos">
+      <header class="card-head"><h2>${icon('camera', 18)} Gym photos</h2><span class="muted small">${list.length ? `${list.length} for Claude` : 'For Claude'}</span></header>
+      <div class="ph-row">
+        ${list.map((p, i) => `<div class="ph-thumb"><button type="button" class="ph-open" data-act="gym-photo-view" data-i="${i}" aria-label="Open photo">${photoImg(p.path)}</button><button type="button" class="ph-del" data-act="gym-photo-del" data-i="${i}" aria-label="Remove photo">${icon('x', 12)}</button></div>`).join('')}
+        <button type="button" class="ph-add" data-act="gym-photo-add">${icon('camera', 22)}<span>Add</span></button>
+      </div>
+    </section>`
+}
 
 export function renderExercises() {
   const q = (state.ui.libq || '').trim().toLowerCase()
@@ -22,6 +39,7 @@ export function renderExercises() {
     .sort((a, b) => (historyFor(b.name)?.entries.length || 0) - (historyFor(a.name)?.entries.length || 0) || a.name.localeCompare(b.name))
   return `
     <div class="library">
+      ${gymPhotosCard()}
       <div class="lib-top">
         <label class="search-box big">${icon('search', 16)}<input type="search" data-input="libq" placeholder="Search exercises" value="${esc(state.ui.libq || '')}" autocomplete="off"></label>
         <button class="btn primary" data-act="lib-new">${icon('plus', 16)} New exercise</button>
