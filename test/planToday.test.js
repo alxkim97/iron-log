@@ -126,8 +126,8 @@ test('main lifts stay the same for a whole 4-week phase, then move on', () => {
   const chestMain = phase => planToday({ ...base, minutes: 45, sessionsLeft: 4, weekend: false, phase }).exercises.find(e => /bench/i.test(e.name))?.name
   assert.equal(chestMain(0), 'Smith Bench Press')
   assert.equal(chestMain(1), 'Smith Incline Bench')
-  assert.equal(phaseOf('2026-12-26'), 0)
-  assert.equal(phaseOf('2026-12-27'), 1)
+  assert.equal(phaseOf('2026-12-27'), 0) // block starts Mon 30 Nov since v2.11
+  assert.equal(phaseOf('2026-12-28'), 1)
 })
 
 test('an hour is fewer exercises with more sets: main lifts get 3+', () => {
@@ -172,4 +172,21 @@ test('back-to-back days (Sat, Sun, Mon, Tue) still clear every floor, core inclu
   const { done } = week([{ day: 0, minutes: 50 }, { day: 1, minutes: 45 }, { day: 2, minutes: 45 }, { day: 6, minutes: 50 }], 4)
   for (const m of PLAN_MUSCLES) assert.ok(done[m] >= PLAN_FLOORS[m], `${m} ${done[m]}`)
   assert.ok(done.Core >= 4)
+})
+
+test('rush days (≤30 min) are supersets: one main lift, no two leg lifts, labelled A1/A2', () => {
+  for (const minutes of [20, 25, 30]) {
+    const p = planToday({ ...base, minutes, sessionsLeft: 4, weekend: false })
+    assert.ok(p.rush)
+    assert.ok(p.minutes <= minutes, `${minutes} → ${p.minutes}`)
+    const mains = p.exercises.filter(e => /Main lift/.test(e.notes))
+    assert.ok(mains.length <= 1, `${minutes}: ${mains.length} main lifts`)
+    const lower = p.exercises.filter(e => ['Quads', 'Hamstrings', 'Glutes'].includes(library.find(x => x.name === e.name)?.muscle))
+    assert.ok(lower.length <= 1, `${minutes}: ${lower.map(e => e.name)}`)
+    assert.equal(p.exercises[0].superset, 'A1')
+    assert.equal(p.exercises[1].superset, 'A2')
+  }
+  const p20 = planToday({ ...base, minutes: 20, sessionsLeft: 4, weekend: false })
+  assert.ok(p20.sets >= 6, `20 min only ${p20.sets} sets`)
+  assert.ok(!planToday({ ...base, minutes: 45, sessionsLeft: 4 }).exercises.some(e => e.superset))
 })

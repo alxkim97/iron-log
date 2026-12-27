@@ -70,7 +70,7 @@ function makeExercise(name, { entry = null, date = today(), exceptId = null, cou
     return { uid: uid(), type: prev[i]?.type === 'warmup' ? 'warmup' : 'working', w: values && p ? str(p.weight) : '', r: values && p ? str(p.reps) : '', done: false }
   })
   return {
-    uid: uid(), name, note: '', hint: entry?.notes || '', range, planReps: entry?.reps || '', prev,
+    uid: uid(), name, note: '', hint: entry?.notes || '', range, planReps: entry?.reps || '', prev, ss: entry?.superset || '',
     lastDate: last?.date || null,
     lastEffort,
     suggest: suggestNext(prev, range, isCardio(name), { ...load, effort: lastEffort }),
@@ -175,7 +175,7 @@ function exerciseCard(e, i, d) {
         ${exThumb(e.name)}
         <div class="wk-ex-title">
           <button type="button" class="wk-ex-name" data-wk="ex-menu">${esc(e.name)}</button>
-          <div class="wk-ex-sub">${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="${e.lastEffort && e.lastEffort <= 2 ? 'Every set hit the top of the range and it felt easy: two steps up' : 'Every set hit the top of the range last time'}">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight available">Max here · add reps or slow the lowering</span>` : ''}</div>
+          <div class="wk-ex-sub">${e.ss ? `<span class="mchip ss" title="Superset: do one set of each, then rest">Superset ${esc(e.ss)}</span>` : ''}${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="${e.lastEffort && e.lastEffort <= 2 ? 'Every set hit the top of the range and it felt easy: two steps up' : 'Every set hit the top of the range last time'}">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight available">Max here · add reps or slow the lowering</span>` : ''}</div>
         </div>
         <button type="button" class="icon-btn" data-wk="guide" aria-label="How to do ${esc(e.name)}" title="How to">${icon('info')}</button>
         <button type="button" class="icon-btn" data-wk="ex-menu" aria-label="Exercise options">${icon('more')}</button>
@@ -367,7 +367,9 @@ function tick(ex, s, btn) {
       return
     }
     s.done = true
-    if (shown.mode === 'live' && s.type !== 'warmup') startRest(restFor(ex.main))
+    // Superset: no rest after the first exercise of the pair (go straight to
+    // its partner), ~75 s after the second.
+    if (shown.mode === 'live' && s.type !== 'warmup' && !/1$/.test(ex.ss || '')) startRest(ex.ss ? 75 : restFor(ex.main))
   } else s.done = false
   save()
   render()

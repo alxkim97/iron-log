@@ -1,6 +1,6 @@
 import { esc, icon, openModal, confirmBox, toast, seg } from '../ui.js'
 import { state, sortedSessions, sessionVol, sessionById, isCardio, bestFor, deleteSessions, saveSession, muscles } from '../store.js'
-import { today, addMonths, monthStart, monthYear, addDays, dow, longDate, shortDate, DOW_SHORT } from '../dates.js'
+import { today, addMonths, monthStart, monthYear, addDays, dowMon, longDate, shortDate, DOW_MON } from '../dates.js'
 import { muscleBreakdown } from '../bodymap.js'
 import { photoImg, viewPhotos } from '../photos.js'
 import { openGuide } from '../guideview.js'
@@ -43,7 +43,7 @@ function renderCalendar({ isPhone }) {
   const sessions = sortedSessions().filter(s => s.date >= ms && s.date <= me)
   const byDate = new Map()
   for (const s of sessions) { if (!byDate.has(s.date)) byDate.set(s.date, []); byDate.get(s.date).push(s) }
-  const lead = dow(ms)
+  const lead = dowMon(ms)
   const days = Number(me.slice(8))
   const cells = []
   for (let i = 0; i < lead; i++) cells.push('<span class="cal-cell out"></span>')
@@ -67,7 +67,7 @@ function renderCalendar({ isPhone }) {
           <h2>${esc(monthYear(ms))}</h2>
           <button class="icon-btn" data-act="month" data-v="1" aria-label="Next month" ${ms >= monthStart(today()) ? 'disabled' : ''}>${icon('right')}</button>
         </div>
-        <div class="cal">${DOW_SHORT.map(d => `<span class="cal-wd">${d[0]}${isPhone ? '' : d.slice(1)}</span>`).join('')}${cells.join('')}</div>
+        <div class="cal">${DOW_MON.map(d => `<span class="cal-wd">${d[0]}${isPhone ? '' : d.slice(1)}</span>`).join('')}${cells.join('')}</div>
         <div class="month-stats">
           <div><b>${sessions.length}</b><span>sessions</span></div>
           <div><b>${esc(fmtVol(vol))}</b><span>volume</span></div>

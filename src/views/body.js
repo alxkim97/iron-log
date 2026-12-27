@@ -1,6 +1,6 @@
 import { esc, icon, seg } from '../ui.js'
 import { state, sessionsBetween, latestBw, measurements, MEASURES } from '../store.js'
-import { today, addDays, weekStart, dow, shortDate, fullDate } from '../dates.js'
+import { today, addDays, sunWeekStart as weekStart, dow, shortDate, fullDate } from '../dates.js'
 import { fmtKg } from '../model.js'
 import { lineChart } from '../charts.js'
 import { stars } from '../components.js'

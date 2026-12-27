@@ -1,6 +1,6 @@
 import { esc, icon, seg } from '../ui.js'
 import { state, exerciseIndex, historyFor, muscles, isCardio, sortedSessions, sessionVol, achievements, routine } from '../store.js'
-import { today, addDays, weekStart, shortDate, fullDate, agoDays, DOW_SHORT, monthShort } from '../dates.js'
+import { today, addDays, weekStart, shortDate, fullDate, agoDays, DOW_MON, monthShort } from '../dates.js'
 import { fmtKg, fmtVol, fmtSet, round1, programColor, PROGRAMS } from '../model.js'
 import { lineChart, columns } from '../charts.js'
 import { guideBlock } from '../guideview.js'
@@ -148,7 +148,7 @@ function stats() {
     </div>
     <section class="card">
       <header class="card-head"><h2>Activity</h2><span class="muted small">last 26 weeks</span></header>
-      <div class="heat-wrap"><div class="heat-days">${DOW_SHORT.map((d, i) => `<span>${i % 2 ? '' : d}</span>`).join('')}</div><div class="heat">${cols.map(c => `<div>${c}</div>`).join('')}</div></div>
+      <div class="heat-wrap"><div class="heat-days">${DOW_MON.map((d, i) => `<span>${i % 2 ? '' : d}</span>`).join('')}</div><div class="heat">${cols.map(c => `<div>${c}</div>`).join('')}</div></div>
       <div class="legend">${PROGRAMS.filter(p => all.some(s => s.program === p && s.date >= hmStart)).map(p => `<span><i style="--c:${programColor(p)}"></i>${p}</span>`).join('')}</div>
     </section>
     <div class="two-col">

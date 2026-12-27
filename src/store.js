@@ -3,7 +3,7 @@ import * as db from './data.js'
 import { applyBlobOp } from './blobs.js'
 import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLES, round1 } from './model.js'
 import { DEFAULT_ROUTINE, cloneRoutine } from './routine.js'
-import { today, addDays, weekStart, daysBetween, dow } from './dates.js'
+import { today, addDays, weekStart, daysBetween, dow, dowMon } from './dates.js'
 import { achievementDefs } from './achievements.js'
 import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday, phaseOf, BLOCK_START } from './planner.js'
 
@@ -407,7 +407,7 @@ export function setOffDay(date, kind) {
 }
 
 // Today's plan (planner.js planToday) from this week's log, the minutes you
-// have, the active gym and the rest timers. Weeks run Sun–Sat.
+// have, the active gym and the rest timers. Weeks run Mon–Sun.
 export const plannedPerWeek = () => state.prefs.plannedPerWeek ?? 4
 export const planTargets = () => state.prefs.planTargets || {}
 export function todaysPlan(minutes) {
@@ -421,8 +421,8 @@ export function todaysPlan(minutes) {
     recent: muscleSets(addDays(t, -2), t),
     yesterday: muscleSets(addDays(t, -1), t),
     recentNames: new Set(near.flatMap(s => s.exercises.map(e => e.name.toLowerCase()))),
-    // Can't be more sessions left than days left in the week (Sun–Sat).
-    sessionsLeft: Math.max(1, Math.min(plannedPerWeek() - daysTrained, 7 - dow(t))),
+    // Can't be more sessions left than days left in the week (Mon–Sun).
+    sessionsLeft: Math.max(1, Math.min(plannedPerWeek() - daysTrained, 7 - dowMon(t))),
     perWeek: plannedPerWeek(),
     phase: phaseOf(t, state.prefs.blockStart || BLOCK_START),
     lastEffort: last && daysBetween(last.date, t) <= 7 ? last.effort || 0 : 0,

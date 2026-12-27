@@ -295,7 +295,9 @@ export const PLAN_MENU = {
   Quads: { main: ['Squat (Dumbbell)', 'Smith Squat', 'Bulgarian Split Squat (Dumbbell)'], second: ['Leg Extension'] },
   Hamstrings: { main: ['Romanian Deadlift (Dumbbell)'], second: ['Lying Leg Curl (Dumbbell)'] },
   Chest: { main: ['Smith Bench Press', 'Smith Incline Bench'], second: ['Cable Fly Low-High'] },
-  Back: { main: ['Lat Pulldown', 'Seated Cable Row', 'Single Arm Cable Row'], second: ['Seated Cable Row', 'Lat Pulldown', 'Straight-Arm Pulldown'] },
+  // Seated Cable Row tops out at the 34 kg stack (done for 40 reps), so the
+  // chest-supported DB row is the heavier second-phase back lift.
+  Back: { main: ['Lat Pulldown', 'Chest Supported Row (Dumbbell)', 'Single Arm Cable Row'], second: ['Chest Supported Row (Dumbbell)', 'Lat Pulldown', 'Straight-Arm Pulldown'] },
   Shoulders: { main: ['Lateral Raise'], second: ['Face Pull'] },
   Glutes: { main: ['Hip Thrust (Smith Machine)'] },
   Biceps: { main: ['Incline DB Curl', 'EZ Bar Curl'] },
@@ -306,7 +308,7 @@ export const PLAN_MENU = {
 // The 12-week block (29 Nov 2026 → 20 Feb 2027) runs in 4-week phases; each
 // phase keeps the same main lift per muscle and the next phase moves to the
 // next option. Settings can move the start (prefs.blockStart).
-export const BLOCK_START = '2026-11-29'
+export const BLOCK_START = '2026-11-30' // a Monday: weeks run Mon–Sun
 export const PHASE_WEEKS = 4
 export const phaseOf = (date, start = BLOCK_START) => {
   const days = Math.floor((Date.parse(date + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 864e5)
@@ -318,6 +320,11 @@ const LOWER = new Set(['Quads', 'Hamstrings', 'Glutes'])
 const PER_MUSCLE_CAP = 8   // sets per muscle per session (benefit flattens ~11: Remmert 2025)
 const SESSION_CAP = 24     // total working sets per session (practical)
 const CHANGEOVER = 2       // minutes to walk to the next station, set the weight, get in position
+// Rush days (30 min or less) are supersets: two exercises that don't share
+// muscles, alternated with this much rest after each round (Iversen 2021:
+// same results in about a third less time).
+export const RUSH_MINUTES = 30
+const ROUND_REST = 1.25
 
 const planReps = (name, anchor, muscle) => anchor ? (/romanian|bulgarian|squat \(dumbbell\)/i.test(name) ? '8–12' : '6–10')
   : /lateral|wrist|crunch|face pull|pushdown|incline db curl|incline curl/i.test(name) ? '12–20'
@@ -357,6 +364,7 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   const TARGET = { ...PLAN_TARGETS, ...targets }
   const PLENTY = Object.fromEntries(PLAN_MUSCLES.map(m => [m, TARGET[m] + 4]))
   const restMain = (rest.main || 120) / 60, restShort = (rest.short || 60) / 60
+  const rush = minutes <= RUSH_MINUTES
   const work = n => /bulgarian|single arm|single-leg/i.test(n) ? 1.6 : 1
 
   const credit = list => {
@@ -377,7 +385,9 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
     const anchors = list.filter(e => e.anchor), acc = list.filter(e => !e.anchor).sort((a, b) => b.prio - a.prio)
     const blocks = []
     for (const a of anchors) {
-      const i = acc.findIndex(b => !overlaps(a, b) && !LOWER.has(b.muscle))
+      // Rush: any non-overlapping partner will do (an upper-body one first).
+      let i = acc.findIndex(b => !overlaps(a, b) && !LOWER.has(b.muscle))
+      if (i < 0 && rush) i = acc.findIndex(b => !overlaps(a, b) && !(LOWER.has(a.muscle) && LOWER.has(b.muscle)))
       blocks.push(i >= 0 ? [a, acc.splice(i, 1)[0]] : [a])
     }
     acc.sort((a, b) => a.prio - b.prio)
@@ -396,8 +406,15 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
         t += (lower ? !warmL : !warmU) ? 2 : 1
         if (lower) warmL = true; else warmU = true
       }
-      // Pairs are a note only (the app runs one rest timer per exercise), so
-      // each exercise costs its full sets × (work + rest) plus a changeover.
+      if (rush && b.length === 2) {
+        // Superset: both stations set up once, then rounds of A1 → A2 → rest.
+        const rounds = Math.min(b[0].sets, b[1].sets)
+        t += 2 * CHANGEOVER - 1 + rounds * (work(b[0].name) + work(b[1].name) + ROUND_REST)
+        for (const e of b) t += (e.sets - rounds) * (work(e.name) + restShort)
+        continue
+      }
+      // Otherwise each exercise costs its full sets × (work + rest) plus a
+      // changeover (no superset, one rest timer per exercise).
       for (const e of b) t += e.sets * (work(e.name) + (e.anchor ? restMain : restShort)) + CHANGEOVER
     }
     return t
@@ -450,9 +467,12 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
       const m = PLAN_MUSCLES.filter(k => gap[k] >= 1.5 && !skipped.has(k)).sort((a, b) => (urgent(b) - urgent(a)) || score(b) - score(a))[0]
       if (!m) return
       const has = list.filter(e => e.muscle === m).length
-      const name = has === 0 ? (mainFor(m) || secondFor(m)) : has === 1 && secondToo ? secondFor(m) : null
+      let name = has === 0 ? (mainFor(m) || secondFor(m)) : has === 1 && secondToo ? secondFor(m) : null
+      // Rush: one main lift a day, never two lower-body exercises.
+      if (rush && name && PLAN_ANCHORS.has(norm(name)) && list.some(e => e.anchor)) name = has === 0 ? secondFor(m) : null
+      if (rush && name && LOWER.has(m) && list.some(e => LOWER.has(e.muscle))) name = null
       if (!name) { skipped.add(m); continue }
-      const entry = { name: usable(name).name, sets: has === 0 && minutes >= 45 && gap[m] >= 2.5 ? 3 : 2, anchor: PLAN_ANCHORS.has(norm(name)), muscle: m, first: has === 0, prio: list.length }
+      const entry = { name: usable(name).name, sets: has === 0 && (rush || (minutes >= 45 && gap[m] >= 2.5)) ? 3 : 2, anchor: PLAN_ANCHORS.has(norm(name)), muscle: m, first: has === 0, prio: list.length }
       list.push(entry)
       if (!fits() && entry.sets === 3) entry.sets = 2
       if (!fits()) { list.pop(); skipped.add(m) }
@@ -484,14 +504,19 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
     if (m) { const n = mainFor(m); list.push({ name: usable(n).name, sets: 2, anchor: PLAN_ANCHORS.has(norm(n)), muscle: m, first: true, prio: 0 }) }
   }
 
-  // Routine-shaped entries in workout order, with pairing notes.
+  // Routine-shaped entries in workout order, with pairing notes. On rush days
+  // each pair is a superset, labelled A1/A2, B1/B2 …
   const exercises = []
-  for (const b of blocksOf(list)) b.forEach((e, i) => {
-    const other = b[1 - i]
-    const notes = [e.anchor ? 'Main lift' : '', e.easy ? 'Last one felt easy · +1 set' : '', other ? `Pair with ${other.name}` : ''].filter(Boolean).join(' · ')
-    exercises.push({ name: e.name, sets: e.sets, reps: planReps(e.name, e.anchor, e.muscle), notes })
-  })
+  let letter = 0
+  for (const b of blocksOf(list)) {
+    const ss = rush && b.length === 2 ? 'ABCDEF'[letter++] : ''
+    b.forEach((e, i) => {
+      const other = b[1 - i]
+      const notes = [e.anchor ? 'Main lift' : '', e.easy ? 'Last one felt easy · +1 set' : '', other ? (ss ? `Superset with ${other.name}` : `Pair with ${other.name}`) : ''].filter(Boolean).join(' · ')
+      exercises.push({ name: e.name, sets: e.sets, reps: planReps(e.name, e.anchor, e.muscle), notes, ...(ss ? { superset: `${ss}${i + 1}` } : {}) })
+    })
+  }
   const after = credit(list)
   const week = Object.fromEntries(PLAN_MUSCLES.map(m => [m, { done: round(done[m] || 0), today: round(after[m]), target: TARGET[m], floor: PLAN_FLOORS[m] }]))
-  return { exercises, minutes: Math.round(timeOf(list)), sets: totalSets(), week }
+  return { exercises, minutes: Math.round(timeOf(list)), sets: totalSets(), week, rush }
 }

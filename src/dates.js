@@ -24,8 +24,12 @@ export function addMonths(s, n) {
 export const daysBetween = (a, b) => Math.round((fromStr(b) - fromStr(a)) / 86400000)
 export const dow = s => fromStr(s).getDay()
 
-// Training weeks start on Sunday (Push day) — matches v1's check-ins.
-export const weekStart = s => addDays(s, -dow(s))
+// Training weeks run Monday → Sunday (since v2.11): Mon–Fri mornings, then
+// Sat/Sun fill whatever the week still needs.
+export const dowMon = s => (dow(s) + 6) % 7          // Mon 0 … Sun 6
+export const weekStart = s => addDays(s, -dowMon(s))
+// Weekly check-ins kept their Sunday keys (v1 layout), so they still use this.
+export const sunWeekStart = s => addDays(s, -dow(s))
 export const monthStart = s => s.slice(0, 8) + '01'
 
 const fmt = opts => new Intl.DateTimeFormat('en-GB', opts)
@@ -46,6 +50,7 @@ export const monthYear = s => F.my.format(fromStr(s))
 export const monthShort = s => F.mShort.format(fromStr(s))
 export const longDate = s => F.long.format(fromStr(s))
 export const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+export const DOW_MON = [...DOW_SHORT.slice(1), DOW_SHORT[0]] // calendar order, Monday first
 export const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 // "Today", "Yesterday", "Mon", or "12 Oct" — whichever reads fastest.

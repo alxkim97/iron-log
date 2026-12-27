@@ -32,10 +32,11 @@ function hero() {
     sub = `${holiday().minutes}-min maintenance · ${esc(plan.map(e => e.name).join(' · '))}`
     actions = `<button class="btn hero-btn" data-act="holiday-start">${icon('play', 18)} Start holiday workout</button><button class="btn hero-ghost" data-act="holiday-off">I'm back — turn off</button>`
   } else if (day) {
-    color = programColor(day.program)
-    h = `${esc(day.name)} day`
-    sub = esc(day.exercises.map(e => e.name).join(' · '))
-    actions = `<button class="btn hero-btn" data-act="start" data-day="${esc(day.id)}">${icon('play', 18)} Start</button>`
+    // Today's plan decides the workout (v2.11); the routine day is only a hint.
+    color = programColor('Full')
+    h = 'Ready to train'
+    sub = 'Pick your time. The app builds the workout.'
+    actions = `<button class="btn hero-btn" data-act="time-sheet">${icon('play', 18)} Start</button>`
   } else if (!routine().days.some(d => d.dow != null)) {
     // No weekdays in the routine (A/B, Today's plan): every day is a training day.
     h = 'Ready to train'

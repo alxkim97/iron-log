@@ -293,7 +293,9 @@ function timeSheet(preDayId = null) {
     ? { gapDays: gap, dropSets: 1, pct: 10, allOut: true, note: 'Last one was all-out · ~10% lighter, stop 2–3 reps short' } : null)
   const rest = e => restFor(isMainEntry(e))
   const auto = pickDay(days, sortedSessions(), { today: today(), todayDow: dow(today()), daysBetween })
-  const v = { minutes: 45, dayId: preDayId || 'smart', ease: !!eb, mix: false }
+  // Today's plan is the default; the routine days and the full-body mix sit
+  // behind "Other workouts" (shown straight away when a day card was tapped).
+  const v = { minutes: 45, dayId: preDayId || 'smart', ease: !!eb, mix: false, others: !!preDayId }
   const m = openModal('', { wide: true })
   const plan = () => {
     if (v.dayId === 'smart') {
@@ -320,16 +322,18 @@ function timeSheet(preDayId = null) {
         ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>${eb.allOut ? 'Last workout was all-out' : `Back after ${gap} days`}: go easier (1 set less, ~${eb.pct}% lighter)</span></label>` : ''}
         ${seg('tm-min', String(v.minutes), TIME_CHOICES)}
         ${!smart && v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Quick full-body mix instead</span></label>` : ''}
+        ${v.others ? `
         <label class="setting-label">Workout</label>
         <div class="start-days">
           <button type="button" class="start-day${smart ? ' today' : ''}" style="--c:${programColor('Full')}" data-t="day" data-id="smart"><b>Today's plan</b><span>Made for your time</span></button>
           ${days.map(d => `<button type="button" class="start-day${d.id === day.id ? ' today' : ''}" style="--c:${programColor(d.program)}" data-t="day" data-id="${esc(d.id)}"><b>${esc(d.name)}</b><span>${d.id === auto?.id ? 'Due next' : `${d.exercises.length} exercises`}</span></button>`).join('')}
-        </div>
+        </div>` : `<label class="setting-label">Today's plan</label>`}
         <ol class="adj-list">
-          ${base.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'no time'}</em></li>`).join('')}
+          ${base.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${e.superset ? `<b class="ss-tag">${esc(e.superset)}</b>` : ''}${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'no time'}</em></li>`).join('')}
         </ol>
         ${smart ? weekStrip(week) : ''}
-        <p class="muted small">About ${fit.minutes} min.${smart && fit.exercises.some(x => /Pair with/.test(x.notes || '')) ? ' Paired exercises: alternate one set of each.' : ''}${!smart ? ' Less important exercises drop off first.' : ''}</p>
+        <p class="muted small">About ${fit.minutes} min.${smart && fit.exercises.some(x => x.superset) ? ' Superset: A1 then A2, rest ~75 s, repeat.' : smart && fit.exercises.some(x => /Pair with/.test(x.notes || '')) ? ' Paired exercises: alternate one set of each.' : ''}${!smart ? ' Less important exercises drop off first.' : ''}</p>
+        ${v.others ? '' : '<button type="button" class="link-btn small" data-t="others">Other workouts</button>'}
         <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">More options</button></div>
         <div class="row-gap"><button type="button" class="btn ghost small" data-t="off" data-kind="sick">Sick today</button><button type="button" class="btn ghost small" data-t="off" data-kind="rest">Rest day</button></div>
       </div>`
@@ -340,6 +344,7 @@ function timeSheet(preDayId = null) {
     const b = e.target.closest('[data-t]')
     if (!b) return
     if (b.dataset.t === 'day') { v.dayId = b.dataset.id; return draw() }
+    if (b.dataset.t === 'others') { v.others = true; return draw() }
     if (b.dataset.t === 'manual') { m.close(true); return startSheet() }
     if (b.dataset.t === 'off') { m.close(true); setOffDay(today(), b.dataset.kind); return toast(b.dataset.kind === 'sick' ? 'Marked sick — get well soon. Streak is safe.' : 'Marked as a rest day.') }
     const { day, fit } = plan()

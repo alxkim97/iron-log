@@ -27,7 +27,7 @@ export function sessionRow(s, { showDate = true } = {}) {
     </button>`
 }
 
-// Sun → Sat of the current training week: planned day vs what happened.
+// Mon → Sun of the current training week: planned day vs what happened.
 export function weekStrip(ref = today()) {
   const ws = weekStart(ref)
   // On holiday the routine isn't the plan, so skipped days aren't "missed".
@@ -35,13 +35,13 @@ export function weekStrip(ref = today()) {
   const byDate = new Map()
   for (const s of sortedSessions()) if (s.date >= ws && s.date <= addDays(ws, 6)) { if (!byDate.has(s.date)) byDate.set(s.date, []); byDate.get(s.date).push(s) }
   return `<div class="wstrip">${Array.from({ length: 7 }, (_, i) => {
-    const d = addDays(ws, i)
-    const plan = r.days.find(x => x.dow === i)
+    const d = addDays(ws, i), wd = (i + 1) % 7 // routine days use JS weekdays (Sun 0)
+    const plan = r.days.find(x => x.dow === wd)
     const done = byDate.get(d) || []
     const p = done[0]?.program || plan?.program
     const cls = [done.length ? 'done' : '', d === today() ? 'today' : '', d > today() ? 'future' : '', !done.length && plan && d < today() ? 'missed' : ''].join(' ')
     return `<button type="button" class="wday ${cls}" style="--c:${p ? programColor(p) : 'var(--border-2)'}" ${done[0] ? `data-act="session" data-id="${esc(done[0].id)}"` : ''} title="${esc(done.length ? done.map(s => s.program).join(', ') : plan ? `Planned: ${plan.name}` : 'Rest')}">
-      <span class="wd">${DOW_SHORT[i][0]}</span>
+      <span class="wd">${DOW_SHORT[wd][0]}</span>
       <span class="wdot">${done.length ? icon('check', 14) : ''}</span>
       <span class="wlabel">${esc(done[0]?.program || plan?.name || 'Rest')}</span>
     </button>`
