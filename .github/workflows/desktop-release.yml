@@ -1,0 +1,63 @@
+# Builds the Windows installer and publishes a GitHub Release whenever a push
+# to main carries a version (package.json) that has no release yet. Installed
+# desktop apps find it on their next update check (start + every 4 h) and
+# install it on restart. Pushes that don't bump the version do nothing here.
+name: Desktop release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is this version released yet?
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "v$v already released, nothing to do"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip == 'false'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        if: steps.check.outputs.skip == 'false'
+        run: npm ci
+
+      - name: Test
+        if: steps.check.outputs.skip == 'false'
+        run: npm test
+
+      - name: Build installer
+        if: steps.check.outputs.skip == 'false'
+        run: npx vite build && npx electron-builder --win --x64 --publish never
+
+      - name: Publish release
+        if: steps.check.outputs.skip == 'false'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/publish-release.js "$(git log -1 --pretty=%s)"
