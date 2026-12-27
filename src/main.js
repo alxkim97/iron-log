@@ -3,7 +3,7 @@ import { isConfigured } from './config.js'
 import { getSession, onAuthChange, signOut, isMissingTable } from './data.js'
 import {
   state, saveDevice, restoreCache, clearLocal, loadAll, flush, setOnChange, setPrefs, blobOp, routine, sortedSessions, achievements,
-  holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody, todaysPlan, queuePhotoDelete,
+  holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody, todaysPlan, queuePhotoDelete, suggestedTime,
   addClaudeNote, toggleClaudeNote, deleteClaudeNote, claudeNotes,
 } from './store.js'
 import { editGym, gymChips } from './views/gyms.js'
@@ -301,6 +301,12 @@ function timeSheet(preDayId = null) {
   // Today's plan is the default; the routine days and the full-body mix sit
   // behind "Other workouts" (shown straight away when a day card was tapped).
   const v = { minutes: 45, dayId: preDayId || 'smart', ease: !!eb, mix: false, others: !!preDayId }
+  // A hint only (v2.14): the chip gets a mark, the choice stays the user's.
+  let sug = null
+  try { sug = suggestedTime() } catch { sug = null }
+  const SHORT_M = { Hamstrings: 'hams', Shoulders: 'delts', Forearms: 'grip', Biceps: 'bis', Triceps: 'tris' }
+  const sugWhy = sug ? (sug.muscles.length ? 'Covers ' + sug.muscles.slice(0, 3).map(m => SHORT_M[m] || m.toLowerCase()).join(', ') : 'Week is mostly done') + (sug.easier ? ' · easier after yesterday' : '') : ''
+  const timeChoices = () => TIME_CHOICES.map(([val, label]) => [val, sug && Number(val) === sug.minutes ? label + '<i class="sug-dot" aria-label="suggested"></i>' : label])
   const m = openModal('', { wide: true })
   const plan = () => {
     if (v.dayId === 'smart') {
@@ -325,7 +331,8 @@ function timeSheet(preDayId = null) {
       <header class="modal-head"><h2>${icon('clock', 18)} How long do you have?</h2><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body">
         ${eb ? `<label class="toggle"><input type="checkbox" id="tm-ease" ${v.ease ? 'checked' : ''}><span>${eb.allOut ? 'Last workout was all-out' : `Back after ${gap} days`}: go easier (1 set less, ~${eb.pct}% lighter)</span></label>` : ''}
-        ${seg('tm-min', String(v.minutes), TIME_CHOICES)}
+        ${seg('tm-min', String(v.minutes), smart ? timeChoices() : TIME_CHOICES)}
+        ${smart && sug ? `<p class="sug-line" title="${esc('Shortest time that gets most of what this week still needs. Pick whatever time you really have.')}"><i class="sug-dot"></i>Suggested ${sug.minutes} min · ${esc(sugWhy)}</p>` : ''}
         ${!smart && v.minutes <= 30 ? `<label class="toggle"><input type="checkbox" id="tm-mix" ${v.mix ? 'checked' : ''}><span>Quick full-body mix instead</span></label>` : ''}
         ${v.others ? `
         <label class="setting-label">Workout</label>

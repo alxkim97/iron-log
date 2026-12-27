@@ -5,7 +5,7 @@ import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLE
 import { DEFAULT_ROUTINE, cloneRoutine } from './routine.js'
 import { today, addDays, weekStart, daysBetween, dow, dowMon } from './dates.js'
 import { achievementDefs } from './achievements.js'
-import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday, phaseOf, BLOCK_START, PLAN_TARGETS, PLAN_MUSCLES } from './planner.js'
+import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday, phaseOf, BLOCK_START, PLAN_TARGETS, PLAN_MUSCLES, suggestMinutes } from './planner.js'
 
 const DEVICE_KEY = 'il_prefs'
 const CACHE_KEY = 'il_cache'
@@ -463,6 +463,18 @@ export function overworkFor(names, extra = []) {
   }
   return out
 }
+// Suggested minutes for the time sheet: plans for each choice compared
+// against what's still missing this week (`suggestMinutes` in planner.js).
+export function suggestedTime(choices = [20, 30, 45, 60]) {
+  const t = today(), done = muscleSets(weekStart(t), t), goal = weekTargets()
+  const under = Object.fromEntries(PLAN_MUSCLES.map(m => [m, Math.max(0, (goal[m] || 0) - (done[m] || 0))]))
+  const last = sortedSessions()[0]
+  const gap = last ? daysBetween(last.date, t) : 9
+  const tired = !!last && gap <= 1 && ((Number(last.duration) || 0) >= 90 || (last.effort || 0) >= 4)
+  const options = choices.map(minutes => ({ minutes, sets: setsByMuscle(todaysPlan(minutes).exercises) }))
+  return suggestMinutes(options, under, { tired })
+}
+
 export function todaysPlan(minutes) {
   const t = today(), from = weekStart(t)
   const near = sessionsBetween(addDays(t, -2), t)

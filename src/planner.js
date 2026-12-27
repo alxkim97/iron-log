@@ -520,3 +520,24 @@ export function planToday({ minutes, done = zeroMuscles(), recent = zeroMuscles(
   const week = Object.fromEntries(PLAN_MUSCLES.map(m => [m, { done: round(done[m] || 0), today: round(after[m]), target: TARGET[m], floor: PLAN_FLOORS[m] }]))
   return { exercises, minutes: Math.round(timeOf(list)), sets: totalSets(), week, rush }
 }
+
+// Suggested time for today (v2.14), a hint only; the user still picks.
+// options: [{ minutes, sets: { muscle: sets } }] shortest first; `under` =
+// sets each muscle still needs to reach its weekly goal. Picks the shortest
+// option after which more time adds < 2 sets toward those goals, then one
+// step shorter if the last workout was long or hard (`tired`) and that
+// loses little.
+export function suggestMinutes(options, under, { tired = false } = {}) {
+  if (!options.length) return null
+  const useful = o => PLAN_MUSCLES.reduce((a, m) => a + Math.min(o.sets[m] || 0, Math.max(0, under[m] || 0)), 0)
+  const gain = options.map(useful)
+  let i = 0
+  while (i < options.length - 1 && gain[i + 1] - gain[i] >= 2) i++
+  // Tired: one step shorter, but only if it keeps 75%+ of the useful sets.
+  const easier = tired && i > 0 && gain[i - 1] >= gain[i] * 0.75
+  if (easier) i--
+  const o = options[i]
+  const got = m => Math.min(o.sets[m] || 0, Math.max(0, under[m] || 0))
+  const muscles = PLAN_MUSCLES.filter(m => got(m) >= 1).sort((a, b) => got(b) - got(a))
+  return { minutes: o.minutes, muscles, easier }
+}
