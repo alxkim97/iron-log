@@ -217,6 +217,22 @@ export const deleteSessions = ids => queue({ kind: 'del', ids })
 export const blobOp = (table, op) => queue({ kind: 'blob', table, op })
 export const setPrefs = patch => blobOp('iron_prefs', { type: 'merge', patch })
 
+// "For Claude" notes (v2.13): suggestions/questions typed in the app, read by
+// the helper (`node scripts/iron-claude.js notes`). prefs.claudeNotes =
+// { id: { at, text, done? } }.
+export const claudeNotes = () => Object.entries(state.prefs.claudeNotes || {})
+  .map(([id, n]) => ({ id, ...n })).filter(n => n && n.text).sort((a, b) => String(b.at).localeCompare(String(a.at)))
+const setNote = (id, value) => blobOp('iron_prefs', { type: 'mapSet', key: 'claudeNotes', id, value })
+export function addClaudeNote(text) {
+  const t = String(text || '').trim().slice(0, 2000)
+  if (t) setNote('n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), { at: new Date().toISOString(), text: t })
+}
+export function toggleClaudeNote(id) {
+  const n = (state.prefs.claudeNotes || {})[id]
+  if (n) setNote(id, { ...n, done: n.done ? undefined : new Date().toISOString() })
+}
+export const deleteClaudeNote = id => setNote(id, null)
+
 export const routine = () => state.prefs.routine || DEFAULT_ROUTINE
 export const setRoutine = r => setPrefs({ routine: cloneRoutine(r) })
 

@@ -28,23 +28,40 @@ export function sessionRow(s, { showDate = true } = {}) {
     </button>`
 }
 
-// Mon → Sun of the current training week: planned day vs what happened.
+// What a day's workouts mostly hit: muscles by working sets (secondary
+// counts half), biggest first. Cardio-only days say "Cardio".
+const SHORT = { Hamstrings: 'Hams', Shoulders: 'Delts', Forearms: 'Grip', Biceps: 'Bis', Triceps: 'Tris' }
+export function dayMuscles(sessions) {
+  const ex = sessions.flatMap(s => s.exercises)
+  const sets = setsByMuscle(ex)
+  const top = Object.entries(sets).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])
+  if (!top.length) return { labels: ex.some(e => isCardio(e.name)) ? ['Cardio'] : [], tip: '' }
+  // Forearms get half credit from every pull and curl, so they'd lead most
+  // back days: only name them when nothing else was trained.
+  const named = top.filter(([m]) => m !== 'Forearms')
+  return {
+    labels: (named.length ? named : top).slice(0, 2).map(([m]) => SHORT[m] || m),
+    tip: top.map(([m, n]) => `${m} ${Math.round(n * 10) / 10}`).join(' · '),
+  }
+}
+
+// Mon → Sun of the current week: what was actually trained each day (v2.13;
+// every day is Today's plan now, so old routine names aren't shown).
 export function weekStrip(ref = today()) {
-  const ws = weekStart(ref)
-  // On holiday the routine isn't the plan, so skipped days aren't "missed".
-  const r = holiday().on ? { days: [] } : routine()
+  const ws = weekStart(ref), t = today()
   const byDate = new Map()
   for (const s of sortedSessions()) if (s.date >= ws && s.date <= addDays(ws, 6)) { if (!byDate.has(s.date)) byDate.set(s.date, []); byDate.get(s.date).push(s) }
   return `<div class="wstrip">${Array.from({ length: 7 }, (_, i) => {
-    const d = addDays(ws, i), wd = (i + 1) % 7 // routine days use JS weekdays (Sun 0)
-    const plan = r.days.find(x => x.dow === wd)
+    const d = addDays(ws, i), wd = (i + 1) % 7
     const done = byDate.get(d) || []
-    const p = done[0]?.program || plan?.program
-    const cls = [done.length ? 'done' : '', d === today() ? 'today' : '', d > today() ? 'future' : '', !done.length && plan && d < today() ? 'missed' : ''].join(' ')
-    return `<button type="button" class="wday ${cls}" style="--c:${p ? programColor(p) : 'var(--border-2)'}" ${done[0] ? `data-act="session" data-id="${esc(done[0].id)}"` : ''} title="${esc(done.length ? done.map(s => s.program).join(', ') : plan ? `Planned: ${plan.name}` : 'Rest')}">
+    const dm = done.length ? dayMuscles(done) : null
+    const labels = dm ? (dm.labels.length ? dm.labels : ['Done']) : d === t ? ['Today'] : d < t ? ['Rest'] : []
+    const cls = [done.length ? 'done' : '', d === t ? 'today' : '', d > t ? 'future' : '', !done.length && d < t ? 'rest' : ''].join(' ')
+    const tip = done.length ? `${done.length > 1 ? `${done.length} workouts · ` : ''}${dm.tip || 'Logged'}` : d < t ? 'Rest' : ''
+    return `<button type="button" class="wday ${cls}" style="--c:${programColor('Full')}" ${done[0] ? `data-act="session" data-id="${esc(done[0].id)}"` : ''}${tip ? ` title="${esc(tip)}"` : ''}>
       <span class="wd">${DOW_SHORT[wd][0]}</span>
       <span class="wdot">${done.length ? icon('check', 14) : ''}</span>
-      <span class="wlabel">${esc(done[0]?.program || plan?.name || 'Rest')}</span>
+      <span class="wlabel">${labels.map(l => `<span>${esc(l)}</span>`).join('')}</span>
     </button>`
   }).join('')}</div>`
 }

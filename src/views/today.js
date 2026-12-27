@@ -1,6 +1,6 @@
 import { esc, icon } from '../ui.js'
-import { state, sortedSessions, sessionVol, weekStreak, latestBw, sessionsBetween, holiday, todaysHoliday, activeGym, plannedPerWeek } from '../store.js'
-import { today, weekStart, addDays, longDate, clock } from '../dates.js'
+import { state, sortedSessions, sessionVol, weekStreak, latestBw, sessionsBetween, holiday, todaysHoliday, activeGym, plannedPerWeek, claudeNotes } from '../store.js'
+import { today, weekStart, addDays, longDate, clock, relDay } from '../dates.js'
 import { fmtVol, fmtKg, programColor } from '../model.js'
 import { liveSummary } from '../workout.js'
 import { weekStrip, weekChart } from '../components.js'
@@ -88,6 +88,30 @@ function bwCard() {
     </section>`
 }
 
+// "For Claude": jot a suggestion or question; Claude reads open ones with the
+// helper next time and they're talked through in chat. Tick = discussed.
+function claudeNotesCard() {
+  const all = claudeNotes()
+  const open = all.filter(n => !n.done), done = all.filter(n => n.done)
+  const when = iso => { const d = String(iso).slice(0, 10); return d === today() ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : relDay(d) }
+  const row = n => `<li class="cn-row${n.done ? ' done' : ''}">
+      <button type="button" class="cn-tick" data-act="note-done" data-id="${esc(n.id)}" aria-label="${n.done ? 'Mark open again' : 'Mark discussed'}">${n.done ? icon('check', 13) : ''}</button>
+      <span class="cn-text">${esc(n.text)}<small>${esc(when(n.at))}</small></span>
+      <button type="button" class="icon-btn cn-del" data-act="note-del" data-id="${esc(n.id)}" aria-label="Delete note">${icon('x', 14)}</button>
+    </li>`
+  return `
+    <section class="card cn-card">
+      <header class="card-head"><h2>${icon('note', 18)} For Claude</h2>${open.length ? `<span class="muted small">${open.length} open</span>` : ''}</header>
+      <form class="cn-add" data-form="claude-note">
+        <textarea name="t" rows="2" maxlength="2000" placeholder="Idea, question, something off…" aria-label="Note for Claude"></textarea>
+        <button class="btn soft" type="submit">Save</button>
+      </form>
+      ${open.length ? `<ul class="cn-list">${open.map(row).join('')}</ul>` : ''}
+      ${done.length ? `<button type="button" class="link-btn small" data-act="note-done-all">${state.ui.notesDone ? 'Hide' : 'Show'} discussed (${done.length})</button>
+        ${state.ui.notesDone ? `<ul class="cn-list">${done.map(row).join('')}</ul>` : ''}` : ''}
+    </section>`
+}
+
 export function renderToday({ isPhone }) {
   const left = `
     <section class="card">
@@ -101,7 +125,8 @@ export function renderToday({ isPhone }) {
     </section>`
   const right = `
     ${checkinCard({ compact: true })}
-    ${bwCard()}`
+    ${bwCard()}
+    ${claudeNotesCard()}`
   return `
     ${hero()}
     <div class="today-grid">

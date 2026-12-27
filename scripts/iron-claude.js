@@ -16,6 +16,7 @@
 //   node scripts/iron-claude.js routine [--out file.json]
 //   node scripts/iron-claude.js set-routine <file.json>      (window only)
 //   node scripts/iron-claude.js photos [--out dir] [--all]   gym photos (+ workout photos with --all) → files
+//   node scripts/iron-claude.js notes [--all] [--json]       "For Claude" notes from the Today card (open only; --all adds discussed)
 //   node scripts/iron-claude.js set-exercise '<json>'|<file> one library entry: name, muscle, secondary,
 //                                equipment, notes, reps, max (window only; logged, undoable)
 
@@ -169,6 +170,15 @@ switch (cmd) {
     }
     writeFileSync(join(dir, 'index.json'), JSON.stringify(index, null, 2))
     console.log(`${index.length}/${list.length} photos saved`)
+    break
+  }
+  case 'notes': {
+    const prefs = await blob(ctx, 'iron_prefs')
+    const all = Object.entries(prefs?.claudeNotes || {}).map(([id, n]) => ({ id, ...n })).filter(n => n.text)
+      .filter(n => args.includes('--all') || !n.done).sort((a, b) => String(a.at).localeCompare(String(b.at)))
+    if (args.includes('--json')) { console.log(JSON.stringify(all, null, 2)); break }
+    if (!all.length) { console.log('No open notes.'); break }
+    for (const n of all) console.log(`${new Date(n.at).toLocaleString('en-GB')}${n.done ? ' (discussed)' : ''}  [${n.id}]\n  ${n.text.replace(/\n/g, '\n  ')}`)
     break
   }
   case 'set-exercise': {

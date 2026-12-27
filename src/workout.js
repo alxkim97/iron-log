@@ -235,9 +235,9 @@ function html(d) {
       <button type="button" class="btn primary" data-wk="finish">${isLive ? 'Finish' : 'Save'}</button>
     </header>
     <div class="wk-body">
-      <div class="prog-row" role="radiogroup" aria-label="Workout type">
+      ${isLive ? '' /* v2.13: a live workout is Today's plan, so no program chips */ : `<div class="prog-row" role="radiogroup" aria-label="Workout type">
         ${PROGRAMS.map(p => `<button type="button" class="pchip${d.program === p ? ' on' : ''}" style="--c:${programColor(p)}" data-wk="program" data-v="${p}">${p}</button>`).join('')}
-      </div>
+      </div>`}
       ${isLive ? '' : `
         <div class="field-row">
           <label class="field">Date<input type="date" data-f="date" value="${esc(d.date)}" max="${today()}"></label>

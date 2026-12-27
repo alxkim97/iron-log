@@ -8,7 +8,15 @@ export const BLOB_KEYS = {
 }
 
 export function applyBlobOp(table, data, op) {
-  if (op.type === 'merge') return { ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}), ...op.patch }
+  const obj = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
+  if (op.type === 'merge') return { ...obj, ...op.patch }
+  // One entry of a map inside the blob (value null = remove), so two devices
+  // adding entries to the same map don't overwrite each other.
+  if (op.type === 'mapSet') {
+    const map = { ...(obj[op.key] && typeof obj[op.key] === 'object' ? obj[op.key] : {}) }
+    if (op.value == null) delete map[op.id]; else map[op.id] = op.value
+    return { ...obj, [op.key]: map }
+  }
   const key = BLOB_KEYS[table]
   const arr = Array.isArray(data) ? data : []
   if (op.type === 'upsert') {

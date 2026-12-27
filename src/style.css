@@ -313,8 +313,11 @@ a.btn { text-decoration: none; }
 .wday.missed .wdot { opacity: .45; }
 .wday.today { background: var(--accent-weak); }
 .wday.today .wd { color: var(--accent-ink); }
-.wlabel { font-size: 11px; font-weight: 600; color: var(--text2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wday.future .wlabel, .wday.missed .wlabel { color: var(--text3); }
+.wlabel { display: flex; flex-direction: column; align-items: center; min-height: 28px; max-width: 100%; font-size: 11px; font-weight: 600; line-height: 1.25; color: var(--text2); }
+.wlabel > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wlabel > span + span { color: var(--text3); font-weight: 500; }
+.wday.future .wlabel, .wday.rest .wlabel { color: var(--text3); }
+.wday.rest .wdot { opacity: .45; }
 
 .mbars { display: flex; flex-direction: column; gap: 7px; margin-bottom: 8px; }
 .mbar { display: grid; grid-template-columns: 82px 1fr 92px; align-items: center; gap: 10px; font-size: 13px; }
@@ -419,6 +422,20 @@ a.btn { text-decoration: none; }
 .bw-add input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border-2); background: var(--surface); outline: 0; }
 .bw-add input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
 .bw-add.wide input[type=date] { flex: 0 0 160px; }
+
+/* For Claude notes (v2.13) */
+.cn-add { display: flex; gap: 8px; align-items: flex-end; }
+.cn-add textarea { flex: 1; min-width: 0; min-height: 44px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border-2); background: var(--surface); outline: 0; resize: vertical; }
+.cn-add textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.cn-list { list-style: none; margin: 10px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cn-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); }
+.cn-row:first-child { border-top: 0; }
+.cn-tick { flex: 0 0 22px; height: 22px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--border-2); background: none; display: grid; place-items: center; color: #fff; cursor: pointer; }
+.cn-row.done .cn-tick { background: var(--accent); border-color: var(--accent); }
+.cn-text { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cn-text small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text3); }
+.cn-row.done .cn-text { color: var(--text3); text-decoration: line-through; }
+.cn-del { flex: 0 0 auto; color: var(--text3); }
 
 .stars { display: inline-flex; gap: 2px; }
 .star { font-size: 24px; line-height: 1; color: var(--surface-3); padding: 2px; transition: transform .12s; }
@@ -877,7 +894,7 @@ button.tl-row:hover { background: var(--surface-2); }
   .modal.tall { height: 92vh; }
   .overlay.open .modal { transform: none; }
   .modal-foot .btn { height: 44px; }
-  .field input, .field textarea, .field select, .ci-notes, .bw-add input, .search-box input, .rex input { font-size: 16px; }
+  .field input, .field textarea, .field select, .ci-notes, .bw-add input, .cn-add textarea, .search-box input, .rex input { font-size: 16px; }
 
   /* Workout = full screen */
   .modal.workout { height: 100dvh; max-height: none; border-radius: 0; padding-bottom: 0; }

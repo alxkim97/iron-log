@@ -4,6 +4,7 @@ import { getSession, onAuthChange, signOut, isMissingTable } from './data.js'
 import {
   state, saveDevice, restoreCache, clearLocal, loadAll, flush, setOnChange, setPrefs, blobOp, routine, sortedSessions, achievements,
   holiday, setHoliday, todaysHoliday, activeGym, setActiveGym, swapFor, restFor, setMeasurement, MEASURES, offDay, setOffDay, quickFullBody, todaysPlan, queuePhotoDelete,
+  addClaudeNote, toggleClaudeNote, deleteClaudeNote, claudeNotes,
 } from './store.js'
 import { editGym, gymChips } from './views/gyms.js'
 import { fitToTime, isMainEntry, exerciseMinutes, pickDay, easeBack, applyEaseBack } from './planner.js'
@@ -516,6 +517,13 @@ root.addEventListener('click', async e => {
     case 'planned': setPrefs({ plannedPerWeek: Number(value) }); return render()
     case 'show-gyms': state.ui.showGyms = true; return render()
     case 'goal-edit': state.ui.goalEdit = !state.ui.goalEdit; return render()
+    case 'note-done': toggleClaudeNote(id); return render()
+    case 'note-done-all': state.ui.notesDone = !state.ui.notesDone; return render()
+    case 'note-del': {
+      const old = claudeNotes().find(n => n.id === id)
+      deleteClaudeNote(id); render()
+      return toast('Note deleted', old && { label: 'Undo', run: () => { blobOp('iron_prefs', { type: 'mapSet', key: 'claudeNotes', id, value: { at: old.at, text: old.text, ...(old.done ? { done: old.done } : {}) } }); render() } })
+    }
     case 'plan-targets-reset': setPrefs({ planTargets: {} }); toast('Targets reset'); return render()
     case 'measure-del': {
       const old = measurementsAt(date)
@@ -616,6 +624,13 @@ root.addEventListener('submit', e => {
     setMeasurement(d, { ...(measurementsAt(d) || {}), ...vals })
     render()
     return toast('Measurements saved')
+  }
+  if (form.dataset.form === 'claude-note') {
+    const t = String(form.elements.t.value).trim()
+    if (!t) { form.elements.t.focus(); return }
+    addClaudeNote(t)
+    render()
+    return toast('Saved for Claude')
   }
   if (form.dataset.form === 'goalwt') {
     const raw = String(form.elements.g.value).trim()
