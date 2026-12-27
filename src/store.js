@@ -1,7 +1,7 @@
 // App state, the offline outbox, and the selectors every view shares.
 import * as db from './data.js'
 import { applyBlobOp } from './blobs.js'
-import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLES, round1 } from './model.js'
+import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLES, round1, loadSteps } from './model.js'
 import { DEFAULT_ROUTINE, cloneRoutine } from './routine.js'
 import { today, addDays, weekStart, daysBetween, dow, dowMon } from './dates.js'
 import { achievementDefs } from './achievements.js'
@@ -381,9 +381,11 @@ export function deleteGym(id) {
 export function gymLoad(name, gym = activeGym()) {
   const entry = library().find(e => e.name.toLowerCase() === String(name).toLowerCase())
   const own = Number(entry?.max) || null
-  if (!gym) return own ? { limit: own } : {}
+  // Real weight steps from the equipment (v2.15): ladder or fixed step.
+  const steps = loadSteps(entry?.equipment)
+  if (!gym) return { ...steps, ...(own ? { limit: own } : {}) }
   const w = String(entry?.equipment || '').split(/[,/]/).map(s => gym.weights?.[s.trim()]).find(Boolean) || {}
-  return { limit: gym.caps?.[String(name).toLowerCase()] || own || w.max || null, step: w.step || null }
+  return { ...steps, limit: gym.caps?.[String(name).toLowerCase()] || own || w.max || null, step: w.step || steps.step || null }
 }
 export function setCap(name, kg) {
   const g = activeGym()

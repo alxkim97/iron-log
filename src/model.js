@@ -219,7 +219,26 @@ export function parseRepRange(txt) {
 // gym's increment and nothing above `limit` (the heaviest there) is offered.
 // effort = how hard that workout was (1–5): all-out (5) holds the weight,
 // easy/moderate (1–2) jumps two steps (one if two would pass the limit).
-export function suggestNext(lastSets, repRange, cardio, { step = null, limit = null, effort = 0 } = {}) {
+// Weights that really exist, per equipment (Building C, from the gym photos
+// 2026-12-27): used when no gym with its own step is set up. Cable stacks go
+// in 5 lb plates (2.3, 4.5, 6.8 … 34.0 kg), Matrix machines 4.5 kg to 72.
+const r1 = n => Math.round(n * 10) / 10
+export const LADDERS = {
+  dumbbells: [...Array.from({ length: 10 }, (_, i) => (i + 1) * 2.5), 31.5],
+  cable: Array.from({ length: 15 }, (_, i) => r1((i + 1) * 2.26796)),
+  machine: Array.from({ length: 16 }, (_, i) => r1((i + 1) * 4.5)),
+}
+const LADDER_STEP = { 'smith machine': 5, barbell: 5, 'ez bar': 2.5 }
+// { ladder } or { step } for a library entry's equipment ("Cable, Smith Machine" → first known).
+export function loadSteps(equipment) {
+  for (const part of String(equipment || '').split(/[,/]/).map(s => s.trim().toLowerCase())) {
+    if (LADDERS[part]) return { ladder: LADDERS[part] }
+    if (LADDER_STEP[part]) return { step: LADDER_STEP[part] }
+  }
+  return {}
+}
+
+export function suggestNext(lastSets, repRange, cardio, { step = null, limit = null, effort = 0, ladder = null } = {}) {
   if (cardio || !lastSets?.length || !repRange) return null
   const work = lastSets.filter(s => !isWarmup(s) && s.weight > 0)
   if (!work.length) return null
@@ -227,6 +246,12 @@ export function suggestNext(lastSets, repRange, cardio, { step = null, limit = n
   const atTop = work.filter(s => s.weight === top)
   if (!atTop.every(s => s.reps >= repRange[1])) return null
   if (effort >= 5) return null
+  if (ladder && !step) {
+    // Next real weight(s) above the top set; easy last time = two rungs.
+    const up = ladder.filter(w => w > top + 0.05 && !(limit && w > limit + 0.05))
+    if (!up.length) return null
+    return effort >= 1 && effort <= 2 && up[1] != null ? up[1] : up[0]
+  }
   const inc = step || (top < 20 ? 1 : 2.5)
   if (effort >= 1 && effort <= 2 && !(limit && top + 2 * inc > limit)) return top + 2 * inc
   const next = top + inc

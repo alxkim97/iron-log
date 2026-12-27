@@ -155,6 +155,8 @@ function open(d) {
   modal.el.addEventListener('click', onClick)
   modal.el.addEventListener('input', onInput)
   modal.el.addEventListener('change', onChange)
+  modal.el.addEventListener('focusin', onFocusIn)
+  modal.el.addEventListener('focusout', onFocusOut)
   render()
   if (d.mode === 'live') keepAwake(true)
 }
@@ -179,24 +181,41 @@ function upBadge(e, s, d) {
   return `<span class="set-up${pr ? ' pr' : ''}${pop ? ' pop' : ''}" title="${pr ? `Heaviest ever (was ${fmtKg(best)} kg)` : `Heavier than last time (${fmtKg(lastTop)} kg)`}">${pr ? `${icon('trophy', 11)} PR` : `${icon('up', 11)}+${fmtKg(Math.round((w - lastTop) * 100) / 100)}`}</span>`
 }
 
+// Gray value in a box: what was there before it was cleared (ghost), else
+// the next weight to try (working sets), else last time's number.
+function ghostOf(e, s, si, f) {
+  const g = f === 'w' ? s.gw : s.gr
+  if (g) return g
+  const p = e.prev[si]
+  if (f === 'w') return s.type !== 'warmup' && e.suggest ? str(e.suggest) : p ? str(p.weight) || '0' : ''
+  return p ? str(p.reps) : ''
+}
+
+// What used to sit under the exercise name; now in its ⓘ sheet.
+function infoLines(e) {
+  const out = []
+  if (e.prev.length) out.push(`Last ${relDay(e.lastDate).toLowerCase() === 'today' ? 'today' : shortDate(e.lastDate)}: ${e.prev.filter(s => s.type !== 'warmup').map(s => fmtSet(s, isCardio(e.name))).join(', ')}`)
+  else out.push('First time: no history yet')
+  for (const h of String(e.hint || '').split(' · ').map(x => x.trim()).filter(Boolean)) out.push(h)
+  if (e.suggest) out.push(`Try ${fmtKg(e.suggest)} kg: ${e.lastEffort && e.lastEffort <= 2 ? 'every set hit the top of the range and it felt easy, so two steps up' : 'every set hit the top of the range last time'}`)
+  if (e.atMax) out.push('Heaviest weight here: add reps or slow the lowering instead')
+  return out
+}
+
 function exerciseCard(e, i, d) {
   const [wl, rl] = cardioLabels(e.name)
   const mu = muscles(e.name)
-  const lastLine = e.prev.length
-    ? `Last ${relDay(e.lastDate).toLowerCase() === 'today' ? 'today' : shortDate(e.lastDate)}: ${e.prev.filter(s => s.type !== 'warmup').map(s => fmtSet(s, isCardio(e.name))).join(', ')}`
-    : 'First time — no history yet'
   return `
     <section class="wk-ex" data-ex="${e.uid}">
       <header class="wk-ex-head">
         ${exThumb(e.name)}
         <div class="wk-ex-title">
           <button type="button" class="wk-ex-name" data-wk="ex-menu">${esc(e.name)}</button>
-          <div class="wk-ex-sub">${e.ss ? `<span class="mchip ss" title="Superset: do one set of each, then rest">Superset ${esc(e.ss)}</span>` : ''}${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="${e.lastEffort && e.lastEffort <= 2 ? 'Every set hit the top of the range and it felt easy: two steps up' : 'Every set hit the top of the range last time'}">${icon('up', 12)} try ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight available">Max here · add reps or slow the lowering</span>` : ''}</div>
+          <div class="wk-ex-sub">${e.ss ? `<span class="mchip ss" title="Superset: do one set of each, then rest">${esc(e.ss)}</span>` : ''}${mu.primary ? `<span class="mchip">${esc(mu.primary)}</span>` : ''}${isCardio(e.name) ? (e.range ? `<span class="mchip ghost">${fmtRange(e.range)} min</span>` : '') : `<button type="button" class="mchip ghost range-chip" data-wk="range" title="Rep target: reach the top on every set, then add weight. Tap to change.">${e.range ? `${fmtRange(e.range)} reps` : 'Set reps'}</button>`}${e.suggest ? `<span class="mchip up" title="Every set hit the top of the range last time">${icon('up', 12)} ${fmtKg(e.suggest)} kg</span>` : ''}${e.atMax ? `<span class="mchip max" title="Heaviest weight here: add reps or slow the lowering">Max</span>` : ''}</div>
         </div>
         <button type="button" class="icon-btn" data-wk="guide" aria-label="How to do ${esc(e.name)}" title="How to">${icon('info')}</button>
         <button type="button" class="icon-btn" data-wk="ex-menu" aria-label="Exercise options">${icon('more')}</button>
       </header>
-      <p class="wk-last">${esc(lastLine)}${e.hint ? ` · <em>${esc(e.hint)}</em>` : ''}</p>
       ${e.note || e.showNote ? `<input class="wk-note" data-f="note" value="${esc(e.note)}" placeholder="Note (seat 4, cable level 3…)" autocomplete="off">` : ''}
       <div class="sets">
         <div class="set-row head"><span>Set</span><span>Previous</span><span>${wl}</span><span>${rl}</span><span>${icon('check', 16)}</span></div>
@@ -207,8 +226,8 @@ function exerciseCard(e, i, d) {
           <div class="set-row${s.done ? ' done' : ''}" data-set="${s.uid}">
             <button type="button" class="set-no${s.type === 'warmup' ? ' warm' : ''}" data-wk="set-type" title="Tap: warm-up / working">${s.type === 'warmup' ? 'W' : n}</button>
             <button type="button" class="set-prev" data-wk="prev-fill" ${p ? '' : 'disabled'}>${p ? esc(fmtSet(p, isCardio(e.name))) : '—'}</button>
-            <span class="set-w"><input class="set-in" data-f="w" inputmode="decimal" enterkeyhint="next" value="${esc(s.w)}" placeholder="${p ? esc(str(p.weight) || '0') : ''}" aria-label="${wl}" autocomplete="off">${upBadge(e, s, d)}</span>
-            <input class="set-in" data-f="r" inputmode="decimal" enterkeyhint="done" value="${esc(s.r)}" placeholder="${p ? esc(str(p.reps)) : ''}" aria-label="${rl}" autocomplete="off">
+            <span class="set-w"><input class="set-in" data-f="w" inputmode="decimal" enterkeyhint="next" value="${esc(s.w)}" placeholder="${esc(ghostOf(e, s, si, 'w'))}" aria-label="${wl}" autocomplete="off">${upBadge(e, s, d)}</span>
+            <input class="set-in" data-f="r" inputmode="decimal" enterkeyhint="done" value="${esc(s.r)}" placeholder="${esc(ghostOf(e, s, si, 'r'))}" aria-label="${rl}" autocomplete="off">
             <button type="button" class="set-tick" data-wk="tick" aria-pressed="${s.done}" aria-label="Log set">${icon('check', 18)}</button>
           </div>`
         }).join('')}
@@ -302,6 +321,32 @@ function onInput(e) {
   save()
 }
 
+// Tap a filled kg/reps box: its value turns gray and typing replaces it.
+// Leave it empty: a ticked set keeps its value; an open set stays empty and
+// shows the old value in gray (it's what a tick would log).
+function onFocusIn(e) {
+  const el = e.target
+  if (!el.classList?.contains('set-in') || !el.value) return
+  el.dataset.orig = el.value
+  el.dataset.ph = el.placeholder
+  el.placeholder = el.value
+  el.value = ''
+}
+function onFocusOut(e) {
+  const el = e.target
+  if (!el.classList?.contains('set-in') || el.dataset.orig == null || !shown) return
+  const orig = el.dataset.orig, ph = el.dataset.ph || ''
+  delete el.dataset.orig; delete el.dataset.ph
+  if (el.value !== '') { el.placeholder = ph; return }
+  const ex = exOf(el), st = setOf(ex, el), f = el.dataset.f
+  if (!st) return
+  if (st.done) { el.value = orig; st[f] = orig; el.placeholder = ph; return }
+  st[f] = ''
+  st[f === 'w' ? 'gw' : 'gr'] = orig
+  el.placeholder = orig
+  save()
+}
+
 function onChange(e) {
   if (e.target.dataset.f === 'date' && e.target.value) { shown.date = e.target.value; save() }
 }
@@ -333,7 +378,7 @@ async function onClick(e) {
     case 'add-ex': return addExercise()
     case 'ex-menu': return exerciseMenu(ex)
     case 'range': return rangeSheet(ex)
-    case 'guide': return openGuide(ex.name)
+    case 'guide': return openGuide(ex.name, { info: shown.mode === 'live' ? infoLines(ex) : [] })
     case 'map': return openModal(`
       <header class="modal-head"><div><p class="eyebrow">This workout so far</p><h2>${(n => `${n} set${n === 1 ? '' : 's'} logged`)(shown.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0))}</h2></div><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body">${muscleBreakdown(doneSession(shown), muscles, '<p class="muted">Tick a set and the muscles it works light up here.</p>')}</div>`, { cls: 'small' })
@@ -376,9 +421,9 @@ function tick(ex, s, btn) {
   unlockAudio()
   const i = ex.sets.indexOf(s)
   if (!s.done) {
-    const p = ex.prev[i]
-    if (!s.w && p) s.w = str(p.weight)
-    if (!s.r && p) s.r = str(p.reps)
+    const gw = ghostOf(ex, s, i, 'w')
+    if (!s.w && gw !== '0') s.w = gw
+    if (!s.r) s.r = ghostOf(ex, s, i, 'r')
     if (!num(s.r) && !num(s.w)) {
       const row = btn.closest('.set-row')
       row.classList.add('shake'); setTimeout(() => row.classList.remove('shake'), 400)

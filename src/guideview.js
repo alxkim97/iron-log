@@ -28,8 +28,13 @@ export function guideBlock(name, { compact = false } = {}) {
     </div>`
 }
 
-export function openGuide(name) {
+// `info` = lines about this exercise today (last time, plan notes, why the
+// weight hint), kept off the workout card to keep it short (v2.15).
+export function openGuide(name, { info = [] } = {}) {
   openModal(`
     <header class="modal-head"><div><p class="eyebrow">How to</p><h2>${esc(name)}</h2></div><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
-    <div class="modal-body">${guideBlock(name)}</div>`, { cls: 'small' })
+    <div class="modal-body">
+      ${info.length ? `<ul class="ex-info">${info.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${guideBlock(name)}
+    </div>`, { cls: 'small' })
 }

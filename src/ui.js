@@ -88,10 +88,47 @@ export function openModal(html, { onClose, wide, cls = '', beforeClose } = {}) {
   }
   const entry = { close }
   stack.push(entry)
-  overlay.addEventListener('mousedown', e => { if (e.target === overlay) close() })
-  overlay.addEventListener('click', e => { if (e.target.closest('[data-close]')) close() })
-  return { el: overlay.querySelector('.modal'), close }
+  // Tap outside closes (v2.15: pointer events, which iPhone Safari sends for
+  // the backdrop; mousedown alone was unreliable there). Press and release
+  // must both be on the backdrop, so a drag out of a text box doesn't close.
+  let downOnBackdrop = false
+  overlay.addEventListener('pointerdown', e => { downOnBackdrop = e.target === overlay })
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay && downOnBackdrop) return close()
+    if (e.target.closest('[data-close]')) close()
+  })
+  const el = overlay.querySelector('.modal')
+  if (!/\b(workout|photo-view)\b/.test(cls)) swipeToClose(el, close)
+  return { el, close }
 }
+// Phone bottom sheet: drag down from the top (or anywhere while scrolled to
+// the top) and let go past 90 px to close.
+function swipeToClose(el, close) {
+  let y0 = null, dy = 0
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || !window.matchMedia('(max-width: 859px)').matches) return
+    const scroller = e.target.closest('.modal-body') || el
+    const fromTop = e.touches[0].clientY - el.getBoundingClientRect().top < 56
+    if (!fromTop && scroller.scrollTop > 0) return
+    if (e.target.closest('input, textarea, select, .seg, .lc-plot')) return
+    y0 = e.touches[0].clientY; dy = 0
+  }, { passive: true })
+  el.addEventListener('touchmove', e => {
+    if (y0 == null) return
+    dy = e.touches[0].clientY - y0
+    if (dy <= 0) { el.style.transform = ''; return }
+    el.style.transition = 'none'
+    el.style.transform = `translateY(${dy}px)`
+  }, { passive: true })
+  el.addEventListener('touchend', () => {
+    if (y0 == null) return
+    y0 = null
+    el.style.transition = ''
+    el.style.transform = ''
+    if (dy > 90) close()
+  })
+}
+
 export const closeTopModal = () => { const top = stack[stack.length - 1]; if (top) { top.close(); return true } return false }
 export const modalOpen = () => stack.length > 0
 
