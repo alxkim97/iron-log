@@ -1,9 +1,8 @@
-import { pushSupported, REST_PUSH_SQL } from '../restPush.js'
+import { pushSupported } from '../restPush.js'
 import { esc, icon, seg } from '../ui.js'
-import { state, holiday, plannedPerWeek, planTargets } from '../store.js'
+import { state, plannedPerWeek, planTargets, gyms } from '../store.js'
 import { timeAgo } from '../dates.js'
-import { MUSCLES } from '../model.js'
-import { EQUIPMENT, PLAN_MUSCLES, PLAN_TARGETS } from '../planner.js'
+import { PLAN_MUSCLES, PLAN_TARGETS } from '../planner.js'
 import { gymsCard } from './gyms.js'
 import { claudeAccessCard } from '../claudeAccess.js'
 
@@ -32,22 +31,6 @@ export function syncLine() {
   return s.at ? `Synced ${timeAgo(s.at)}` : 'Not synced yet'
 }
 
-function holidayCard() {
-  const h = holiday()
-  return `
-      <section class="card${h.on ? ' tone-holiday' : ''}">
-        <header class="card-head"><h2>${icon('sun', 18)} Holiday mode</h2></header>
-        <p class="muted small">Short full-body sessions to hold on to muscle while you're away: 2 easier sets per exercise, built from whatever you'll have. Your routine stays as it is, and Today switches back when you turn this off.</p>
-        <label class="toggle"><input type="checkbox" data-act="holiday" ${h.on ? 'checked' : ''}><span>Holiday mode is ${h.on ? 'on' : 'off'}</span></label>
-        <label class="setting-label">What you'll have <span class="muted small">(bodyweight always counts)</span></label>
-        <div class="chip-row wrap">
-          ${EQUIPMENT.map(([k, label]) => `<button type="button" class="fchip${h.equipment.includes(k) ? ' on' : ''}" data-act="holiday-eq" data-value="${esc(k)}">${esc(label)}</button>`).join('')}
-        </div>
-        <label class="setting-label">Session length</label>
-        ${seg('holiday-min', String(h.minutes), [['15', '15 min'], ['20', '20 min'], ['30', '30 min']])}
-      </section>`
-}
-
 export function renderSettings({ isPhone }) {
   const d = state.device
   return `
@@ -55,7 +38,6 @@ export function renderSettings({ isPhone }) {
       ${isPhone ? `
         <section class="card">
           <button class="row-link" data-act="nav" data-view="body">${icon('scale', 20)}<span>Body weight &amp; check-ins</span>${icon('right', 18)}</button>
-          <button class="row-link" data-act="nav" data-view="routine">${icon('list', 20)}<span>Routine</span>${icon('right', 18)}</button>
           <button class="row-link" data-act="nav" data-view="exercises">${icon('book', 20)}<span>Exercise library</span>${icon('right', 18)}</button>
         </section>` : ''}
 
@@ -76,65 +58,36 @@ export function renderSettings({ isPhone }) {
         </section>` : ''}
 
       <section class="card">
-        <header class="card-head"><h2>${icon('timer', 18)} Workout</h2></header>
-        <label class="setting-label">Rest: main lifts</label>
-        ${seg('rest', String(state.prefs.restSecs ?? 90), [['90', '1:30'], ['120', '2:00'], ['150', '2:30'], ['180', '3:00'], ['0', 'Off']])}
-        <label class="setting-label">Rest: other exercises</label>
-        ${seg('rest-short', String(state.prefs.restShort ?? 90), [['45', '0:45'], ['60', '1:00'], ['75', '1:15'], ['90', '1:30'], ['120', '2:00'], ['0', 'Off']])}
+        <header class="card-head"><h2>${icon('dumbbell', 18)} Training</h2></header>
         <label class="setting-label">Workouts per week</label>
         ${seg('planned', String(plannedPerWeek()), ['2', '3', '4', '5', '6'].map(n => [n, n]))}
         <details class="sql-box"><summary class="muted small">Weekly sets per muscle</summary>
           <div class="target-grid">${PLAN_MUSCLES.map(m => `<label for="pt-${m}"><span>${m}</span><input id="pt-${m}" type="number" min="0" max="30" step="1" inputmode="numeric" data-act="plan-target" data-m="${m}" value="${planTargets()[m] ?? PLAN_TARGETS[m]}"></label>`).join('')}</div>
-          <p class="muted small">Goal sets per week. Helping muscles count half (triceps on bench).</p>
+          <p class="muted small">Helping muscles count half (triceps on bench).</p>
           <button class="btn ghost small" data-act="plan-targets-reset">Reset to defaults</button>
         </details>
-        <label class="toggle"><input type="checkbox" data-act="sound" ${d.sound ? 'checked' : ''}><span>Beep when rest is over</span></label>
-        <label class="toggle"><input type="checkbox" data-act="notify" ${d.notify ? 'checked' : ''}><span>Notify when rest is over</span></label>
-        <p class="muted small">${pushSupported() ? 'Works with the app closed.' : 'Works while the app is minimised.'}</p>
-        ${pushSupported() && d.push ? '<div class="row-gap"><button class="btn soft small" data-act="rest-test">Send test</button></div>' : ''}
-        ${pushSupported() ? `<details class="sql-box"><summary class="muted small">Setup SQL (once)</summary><pre class="sql">${esc(REST_PUSH_SQL)}</pre><button class="btn soft small" data-act="copy-rest-sql">Copy SQL</button></details>` : ''}
+      </section>
+
+      <section class="card">
+        <header class="card-head"><h2>${icon('timer', 18)} Rest timer</h2></header>
+        <label class="setting-label">Main lifts</label>
+        ${seg('rest', String(state.prefs.restSecs ?? 90), [['90', '1:30'], ['120', '2:00'], ['150', '2:30'], ['180', '3:00'], ['0', 'Off']])}
+        <label class="setting-label">Everything else</label>
+        ${seg('rest-short', String(state.prefs.restShort ?? 90), [['60', '1:00'], ['75', '1:15'], ['90', '1:30'], ['120', '2:00'], ['0', 'Off']])}
+        <label class="toggle"><input type="checkbox" data-act="notify" ${d.notify ? 'checked' : ''}><span>Alert when rest is over${pushSupported() ? ', even with the app closed' : ''}</span></label>
+        ${pushSupported() && d.push ? '<div class="row-gap"><button class="btn soft small" data-act="rest-test">Send a test (10 s)</button></div>' : ''}
+        <label class="toggle"><input type="checkbox" data-act="sound" ${d.sound ? 'checked' : ''}><span>Beep in the app</span></label>
         <label class="toggle"><input type="checkbox" data-act="wake" ${d.wake ? 'checked' : ''}><span>Keep screen on while training</span></label>
       </section>
 
-      ${gymsCard()}
-
-      ${holidayCard()}
-
-      <section class="card">
-        <header class="card-head"><h2>${icon('moon', 18)} Appearance</h2></header>
-        ${seg('theme', d.theme, [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']])}
-      </section>
-
-      <section class="card">
-        <header class="card-head"><h2>${icon('repeat', 18)} Catch-up priority</h2></header>
-        <p class="muted small">When Mon or Sat suggests exercises for what you missed that week, these muscles get bumped up the list even if they're not technically behind on volume.</p>
-        <div class="chip-row wrap">
-          ${MUSCLES.map(m => `<button type="button" class="fchip${state.prefs.priorityMuscles?.includes(m.key) ? ' on' : ''}" data-act="priority-muscle" data-value="${esc(m.key)}">${esc(m.key)}</button>`).join('')}
-        </div>
-      </section>
-
-      <section class="card">
-        <header class="card-head"><h2>${icon('upload', 18)} Import</h2></header>
-        <div class="row-gap">
-          <button class="btn soft" data-act="import-hevy">${icon('upload', 16)} HEVY export (.csv)</button>
-          <button class="btn soft" data-act="import-backup">${icon('upload', 16)} Iron Log backup (.json)</button>
-        </div>
-        <p class="muted small">HEVY: Profile → Settings → Export &amp; Import → Export workouts. Already-imported workouts are skipped, so re-importing the full export is safe. The backup option takes v1's <code>Documents\\IronLog\\ironlog-data.json</code> too.</p>
-      </section>
-
-      <section class="card">
-        <header class="card-head"><h2>${icon('download', 18)} Export</h2></header>
-        <div class="row-gap">
-          <button class="btn soft" data-act="export-json">${icon('download', 16)} Backup (.json)</button>
-          <button class="btn soft" data-act="export-csv">${icon('download', 16)} Every set (.csv)</button>
-          <button class="btn soft" data-act="export-hevy">${icon('download', 16)} For HEVY (.csv)</button>
-        </div>
-      </section>
+      ${state.ui.showGyms || gyms().length ? gymsCard() : ''}
 
       ${claudeAccessCard()}
 
       <section class="card">
         <header class="card-head"><h2>${icon('sync', 18)} Account</h2></header>
+        <label class="setting-label">Theme</label>
+        ${seg('theme', d.theme, [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']])}
         <p class="setting-line">${esc(state.session?.user?.email || '')}</p>
         <p class="muted small">${esc(syncLine())} · ${state.sessions.length} sessions</p>
         <div class="row-gap">
@@ -142,7 +95,7 @@ export function renderSettings({ isPhone }) {
           ${window.electronAPI ? `<button class="btn soft" data-act="update">Check for updates</button>` : ''}
           <button class="btn ghost" data-act="signout">${icon('logout', 16)} Sign out</button>
         </div>
-        <p class="muted small version">Iron Log v${__APP_VERSION__}</p>
+        <p class="muted small version">Iron Log v${__APP_VERSION__}${isPhone ? ' · <button class="link-btn small" data-act="nav" data-view="routine">Routine days</button>' : ''}${state.ui.showGyms || gyms().length ? '' : ' · <button class="link-btn small" data-act="show-gyms">Gyms</button>'}</p>
       </section>
     </div>`
 }

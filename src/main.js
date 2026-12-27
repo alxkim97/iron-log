@@ -25,7 +25,8 @@ import { renderRoutine, editDay, resetRoutine, planBuilder, loadAB } from './vie
 import { renderExercises, editExercise, gymPhotos } from './views/exercises.js'
 import { addPhotos, viewPhotos } from './photos.js'
 import { renderSettings, syncLine, PREFS_SQL, PHOTOS_SQL } from './views/settings.js'
-import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen } from './workout.js'
+import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen, confirmOverwork } from './workout.js'
+import { weekChart } from './components.js'
 import { importHevy, importBackup, exportBackup, exportCsv, exportForHevy } from './importer.js'
 import { sortedDays } from './routine.js'
 import { programColor, fmtKg } from './model.js'
@@ -107,8 +108,11 @@ function nextAch() {
   if (!a) { achShowing = false; return }
   achShowing = true
   const el = document.createElement('button')
-  el.className = 'ach-pop'
-  el.innerHTML = `<span class="ach-icon">${a.icon}</span><span><em>Achievement unlocked</em><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>`
+  el.className = `ach-pop r-${a.tier || 'common'}`
+  const tier = (a.tier || 'common')[0].toUpperCase() + (a.tier || 'common').slice(1)
+  const sparks = Array.from({ length: 14 }, (_, i) => `<i class="ach-spark" style="--a:${i * (360 / 14)}deg;--d:${40 + (i % 3) * 18}px"></i>`).join('')
+  el.innerHTML = `<span class="ach-icon">${a.icon}${sparks}</span><span><em>${tier} award unlocked</em><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>`
+  navigator.vibrate?.([60, 40, 120])
   document.body.append(el)
   requestAnimationFrame(() => el.classList.add('show'))
   const done = () => { el.classList.remove('show'); setTimeout(() => { el.remove(); nextAch() }, 300) }
@@ -331,14 +335,13 @@ function timeSheet(preDayId = null) {
         <ol class="adj-list">
           ${base.map(e => `<li class="${kept.has(e) ? '' : 'skip'}"><span>${e.superset ? `<b class="ss-tag">${esc(e.superset)}</b>` : ''}${esc(e.name)}</span><em>${kept.has(e) ? `${e.sets} × ${esc(e.reps || '—')}` : 'no time'}</em></li>`).join('')}
         </ol>
-        ${smart ? weekStrip(week) : ''}
+        ${weekChart({ plan: fit.exercises })}
         <p class="muted small">About ${fit.minutes} min.${smart && fit.exercises.some(x => x.superset) ? ' Superset: A1 then A2, rest ~75 s, repeat.' : smart && fit.exercises.some(x => /Pair with/.test(x.notes || '')) ? ' Paired exercises: alternate one set of each.' : ''}${!smart ? ' Less important exercises drop off first.' : ''}</p>
         ${v.others ? '' : '<button type="button" class="link-btn small" data-t="others">Other workouts</button>'}
         <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">More options</button></div>
-        <div class="row-gap"><button type="button" class="btn ghost small" data-t="off" data-kind="sick">Sick today</button><button type="button" class="btn ghost small" data-t="off" data-kind="rest">Rest day</button></div>
       </div>`
   }
-  m.el.addEventListener('click', e => {
+  m.el.addEventListener('click', async e => {
     const s = e.target.closest('[data-act="tm-min"]')
     if (s) { v.minutes = Number(s.dataset.value); if (v.minutes <= 20) v.mix = true; return draw() }
     const b = e.target.closest('[data-t]')
@@ -348,6 +351,7 @@ function timeSheet(preDayId = null) {
     if (b.dataset.t === 'manual') { m.close(true); return startSheet() }
     if (b.dataset.t === 'off') { m.close(true); setOffDay(today(), b.dataset.kind); return toast(b.dataset.kind === 'sick' ? 'Marked sick — get well soon. Streak is safe.' : 'Marked as a rest day.') }
     const { day, fit } = plan()
+    if (day.id !== 'smart' && !(await confirmOverwork(fit.exercises.map(x => x.name)))) return
     m.close(true)
     startWorkout({ custom: fit.exercises.map(x => ({ name: x.name, entry: x })), title: day.name, program: day.program })
   })
@@ -356,15 +360,6 @@ function timeSheet(preDayId = null) {
     if (e.target.id === 'tm-mix') { v.mix = e.target.checked; draw() }
   })
   draw()
-}
-
-// Where each muscle stands this week, with today's plan added.
-function weekStrip(week) {
-  return `<div class="plan-week" aria-label="This week after today">${Object.entries(week).map(([m, w]) => {
-    const after = Math.round((w.done + w.today) * 10) / 10
-    const cls = after >= w.target ? 'ok' : after >= w.floor && after > 0 ? 'mid' : 'low'
-    return `<span class="pw ${cls}"><b>${esc(m)}</b><em>${after}/${w.target}${w.today ? ` <i>+${w.today}</i>` : ''}</em></span>`
-  }).join('')}</div><p class="muted small">This week: sets done / goal (<i>+today</i>)</p>`
 }
 
 // ── Adjust a routine day: gym, time box, lagging-muscle swap ──
@@ -474,13 +469,15 @@ root.addEventListener('click', async e => {
     case 'resume': return resume()
     case 'session': return openSessionDetail(id, { onEdit: editSession, onRepeat: sid => startWorkout({ fromSessionId: sid }), rerender: render })
     case 'log-day': return newSession(date)
-    case 'htab': state.ui.htab = value; return render()
+    case 'htab': state.ui.htab = value; state.ui.hpage = 0; return render()
+    case 'hpage': state.ui.hpage = Math.max(0, Number(value) || 0); render(); return document.querySelector('.hist-list, .ph-month')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     case 'photo': return openPhoto(id, Number(el.dataset.i), { onOpenSession: () => openSessionDetail(id, { onEdit: editSession, onRepeat: sid => startWorkout({ fromSessionId: sid }), rerender: render }) })
     case 'month': {
       const cur = state.ui.month || monthStart(today())
       const next = addMonths(cur, Number(el.dataset.v))
       if (next > monthStart(today())) return
       state.ui.month = next
+      state.ui.hpage = 0
       return render()
     }
     case 'ptab': state.ui.ptab = value; return render()
@@ -517,6 +514,8 @@ root.addEventListener('click', async e => {
     case 'gym-active': setActiveGym(value); return render()
     case 'rest-short': setPrefs({ restShort: Number(value) }); return render()
     case 'planned': setPrefs({ plannedPerWeek: Number(value) }); return render()
+    case 'show-gyms': state.ui.showGyms = true; return render()
+    case 'goal-edit': state.ui.goalEdit = !state.ui.goalEdit; return render()
     case 'plan-targets-reset': setPrefs({ planTargets: {} }); toast('Targets reset'); return render()
     case 'measure-del': {
       const old = measurementsAt(date)
@@ -617,6 +616,15 @@ root.addEventListener('submit', e => {
     setMeasurement(d, { ...(measurementsAt(d) || {}), ...vals })
     render()
     return toast('Measurements saved')
+  }
+  if (form.dataset.form === 'goalwt') {
+    const raw = String(form.elements.g.value).trim()
+    const g = parseFloat(raw.replace(',', '.'))
+    if (raw && !(g >= 30 && g <= 250)) return toast('Enter a goal in kg')
+    setPrefs({ goalWeight: raw ? Math.round(g * 10) / 10 : null })
+    state.ui.goalEdit = false
+    render()
+    return toast(raw ? `Goal set to ${fmtKg(g)} kg` : 'Goal removed')
   }
   const w = parseFloat(String(form.elements.w.value).replace(',', '.'))
   if (!(w >= 30 && w <= 250)) { form.elements.w.focus(); return toast('Enter your weight in kg') }

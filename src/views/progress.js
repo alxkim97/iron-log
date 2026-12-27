@@ -1,15 +1,16 @@
 import { esc, icon, seg } from '../ui.js'
-import { state, exerciseIndex, historyFor, muscles, isCardio, sortedSessions, sessionVol, achievements, routine } from '../store.js'
+import { state, exerciseIndex, historyFor, muscles, isCardio, sortedSessions, sessionVol, achievements, plannedPerWeek } from '../store.js'
 import { today, addDays, weekStart, shortDate, fullDate, agoDays, DOW_MON, monthShort } from '../dates.js'
 import { fmtKg, fmtVol, fmtSet, round1, programColor, PROGRAMS } from '../model.js'
 import { lineChart, columns } from '../charts.js'
 import { guideBlock } from '../guideview.js'
 import { exThumb } from '../components.js'
+import { TIERS } from '../achievements.js'
 
-const TABS = [['exercises', 'Exercises'], ['stats', 'Stats'], ['awards', 'Awards']]
+const TABS = [['stats', 'Stats'], ['exercises', 'Exercises'], ['awards', 'Awards']]
 
 export function renderProgress({ isPhone }) {
-  const tab = state.ui.ptab || 'exercises'
+  const tab = state.ui.ptab || 'stats'
   const body = tab === 'stats' ? stats() : tab === 'awards' ? awards() : exercises(isPhone)
   return `<div class="progress">${seg('ptab', tab, TABS, 'aria-label="Progress section"')}<div class="ptab-body">${body}</div></div>`
 }
@@ -108,14 +109,12 @@ function stats() {
   const ws = weekStart(t)
   const weeks = Array.from({ length: 16 }, (_, i) => addDays(ws, -7 * (15 - i)))
   const perWeek = weeks.map(w => all.filter(s => s.date >= w && s.date <= addDays(w, 6)))
-  const planned = routine().days.filter(d => d.dow != null).length
+  const planned = plannedPerWeek()
   const totalVol = all.reduce((a, s) => a + sessionVol(s), 0)
   const hours = all.reduce((a, s) => a + (s.duration || 0), 0) / 60
   const last12 = perWeek.slice(-13, -1).reduce((a, w) => a + w.length, 0) / 12
   const since90 = addDays(t, -90)
   const recent = all.filter(s => s.date >= since90)
-  const mix = PROGRAMS.map(p => ({ p, n: recent.filter(s => s.program === p).length })).filter(x => x.n)
-  const mixMax = Math.max(1, ...mix.map(x => x.n))
   const freq = new Map()
   for (const s of recent) for (const e of s.exercises) freq.set(e.name, (freq.get(e.name) || 0) + 1)
   const top = [...freq].sort((a, b) => b[1] - a[1]).slice(0, 8)
@@ -151,27 +150,23 @@ function stats() {
       <div class="heat-wrap"><div class="heat-days">${DOW_MON.map((d, i) => `<span>${i % 2 ? '' : d}</span>`).join('')}</div><div class="heat">${cols.map(c => `<div>${c}</div>`).join('')}</div></div>
       <div class="legend">${PROGRAMS.filter(p => all.some(s => s.program === p && s.date >= hmStart)).map(p => `<span><i style="--c:${programColor(p)}"></i>${p}</span>`).join('')}</div>
     </section>
-    <div class="two-col">
-      <section class="card">
-        <header class="card-head"><h2>Program mix</h2><span class="muted small">last 90 days</span></header>
-        <div class="hbars">${mix.map(x => `<div class="hbar"><span class="hbar-name"><i style="--c:${programColor(x.p)}"></i>${x.p}</span><span class="hbar-track"><i style="width:${(x.n / mixMax) * 100}%;--c:${programColor(x.p)}"></i></span><b>${x.n}</b></div>`).join('')}</div>
-      </section>
-      <section class="card">
-        <header class="card-head"><h2>Most done</h2><span class="muted small">last 90 days</span></header>
-        <div class="table-list">${top.map(([n, c]) => `<button type="button" class="tl-row" data-act="exercise" data-name="${esc(n)}"><span>${esc(n)}</span><b>${c}×</b></button>`).join('')}</div>
-      </section>
-    </div>`
+    <section class="card">
+      <header class="card-head"><h2>Most done</h2><span class="muted small">last 90 days</span></header>
+      <div class="table-list">${top.map(([n, c]) => `<button type="button" class="tl-row" data-act="exercise" data-name="${esc(n)}"><span>${esc(n)}</span><b>${c}×</b></button>`).join('')}</div>
+    </section>`
 }
 
 // ── Awards ──
 function awards() {
   const defs = achievements()
   const got = defs.filter(a => a.u).length
-  const sorted = [...defs].sort((a, b) => (b.u - a.u) || ((b.p ? b.p[0] / b.p[1] : 0) - (a.p ? a.p[0] / a.p[1] : 0)))
+  // Unlocked first (rarest on top), then the closest to unlocking.
+  const sorted = [...defs].sort((a, b) => (b.u - a.u) || (a.u ? TIERS.indexOf(b.tier) - TIERS.indexOf(a.tier) : 0) || ((b.p ? b.p[0] / b.p[1] : 0) - (a.p ? a.p[0] / a.p[1] : 0)))
   return `
     <p class="muted">${got} of ${defs.length} unlocked</p>
+    <div class="tier-key">${TIERS.map(t => `<span class="r-${t}"><i></i>${t[0].toUpperCase() + t.slice(1)} ${defs.filter(a => a.tier === t && a.u).length}/${defs.filter(a => a.tier === t).length}</span>`).join('')}</div>
     <div class="awards">${sorted.map(a => `
-      <div class="award${a.u ? ' on' : ''}">
+      <div class="award r-${a.tier}${a.u ? ' on' : ''}" title="${esc(a.tier[0].toUpperCase() + a.tier.slice(1))}">
         <div class="award-icon">${a.icon}</div>
         <b>${esc(a.name)}</b>
         <span>${esc(a.desc)}</span>

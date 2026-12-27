@@ -1,17 +1,14 @@
 import { esc, icon } from '../ui.js'
-import { state, routine, sortedSessions, sessionVol, weekStreak, latestBw, sessionsBetween, holiday, todaysHoliday, activeGym, swapFor } from '../store.js'
-import { dayForDate, sortedDays } from '../routine.js'
-import { today, weekStart, addDays, longDate, DOW_LONG, dow, clock } from '../dates.js'
-import { catchupSuggestions } from '../catchup.js'
+import { state, sortedSessions, sessionVol, weekStreak, latestBw, sessionsBetween, holiday, todaysHoliday, activeGym, plannedPerWeek } from '../store.js'
+import { today, weekStart, addDays, longDate, clock } from '../dates.js'
 import { fmtVol, fmtKg, programColor } from '../model.js'
 import { liveSummary } from '../workout.js'
-import { sessionRow, weekStrip, muscleBars, recoveryGrid } from '../components.js'
+import { weekStrip, weekChart } from '../components.js'
 import { lineChart } from '../charts.js'
 import { checkinCard } from './body.js'
 
 function hero() {
   const t = today()
-  const day = dayForDate(routine(), t)
   const doneToday = sortedSessions().filter(s => s.date === t)
   const live = liveSummary()
   const away = holiday().on
@@ -31,32 +28,17 @@ function hero() {
     h = `${icon('sun', 26)} Holiday mode`
     sub = `${holiday().minutes}-min maintenance · ${esc(plan.map(e => e.name).join(' · '))}`
     actions = `<button class="btn hero-btn" data-act="holiday-start">${icon('play', 18)} Start holiday workout</button><button class="btn hero-ghost" data-act="holiday-off">I'm back — turn off</button>`
-  } else if (day) {
-    // Today's plan decides the workout (v2.11); the routine day is only a hint.
+  } else {
+    // Today's plan decides the workout (v2.11): every day is a training day.
     color = programColor('Full')
     h = 'Ready to train'
     sub = 'Pick your time. The app builds the workout.'
     actions = `<button class="btn hero-btn" data-act="time-sheet">${icon('play', 18)} Start</button>`
-  } else if (!routine().days.some(d => d.dow != null)) {
-    // No weekdays in the routine (A/B, Today's plan): every day is a training day.
-    h = 'Ready to train'
-    sub = 'Pick your time. The app builds the workout.'
-    actions = `<button class="btn hero-btn" data-act="time-sheet">${icon('play', 18)} Start</button>`
-  } else {
-    h = 'Rest day'
-    const next = sortedDays(routine()).find(d => d.dow != null && d.dow > dow(t)) || sortedDays(routine())[0]
-    const missed = catchupSuggestions(t, state.prefs.priorityMuscles || []).items.length
-    sub = missed
-      ? `${missed} exercise${missed === 1 ? '' : 's'} missed this week.`
-      : `Recover well.${next ? ` Next: ${esc(next.name)}, ${DOW_LONG[next.dow] || 'any day'}.` : ''}`
-    actions = missed
-      ? `<button class="btn hero-btn" data-act="catchup-sheet">${icon('repeat', 18)} Catch-up</button><button class="btn hero-ghost" data-act="time-sheet">Train anyway</button>`
-      : `<button class="btn hero-btn" data-act="time-sheet">${icon('play', 18)} Train anyway</button>`
   }
   const ws = weekStart(t)
   const week = sessionsBetween(ws, addDays(ws, 6))
   // Holiday: 2–3 short sessions a week is enough to hold on to muscle.
-  const planned = away ? 3 : routine().days.filter(d => d.dow != null).length
+  const planned = away ? 3 : plannedPerWeek()
   const bw = latestBw()
   const streak = weekStreak()
   return `
@@ -68,10 +50,10 @@ function hero() {
         <div class="hero-actions">${actions}</div>
       </div>
       <div class="stats">
-        <div class="stat"><b>${week.length}<small>/${planned}</small></b><span>this week</span></div>
-        <div class="stat"><b>${streak}</b><span>week streak</span></div>
+        <div class="stat"><b>${week.length}<small>/${planned}</small></b><span>week</span></div>
+        <div class="stat"><b>${streak}</b><span title="Weeks in a row">streak</span></div>
         <div class="stat"><b>${unit(fmtVol(week.reduce((a, s) => a + sessionVol(s), 0)))}</b><span>volume</span></div>
-        <div class="stat"><b>${bw ? `${esc(fmtKg(bw.weight))}<small> kg</small>` : '—'}</b><span>body weight</span></div>
+        <div class="stat"><b>${bw ? `${esc(fmtKg(bw.weight))}<small> kg</small>` : '—'}</b><span>weight</span></div>
       </div>
     </section>`
 }
@@ -83,11 +65,22 @@ function bwCard() {
   const bw = latestBw()
   const first = pts[0]
   const delta = bw && first && first.x !== bw.date ? Math.round((bw.weight - first.y) * 10) / 10 : null
+  const goal = state.prefs.goalWeight
+  const left = goal && bw ? Math.round((goal - bw.weight) * 10) / 10 : null
+  const goalLine = state.ui.goalEdit
+    ? `<form class="bw-add bw-goal-form" data-form="goalwt">
+        <input name="g" inputmode="decimal" placeholder="Goal weight, kg" value="${goal ? esc(fmtKg(goal)) : ''}" autocomplete="off" aria-label="Goal weight in kg">
+        <button class="btn soft" type="submit">Save</button>
+      </form>`
+    : `<button class="bw-goal" data-act="goal-edit">${goal
+        ? `${icon('target', 14)} Goal <b>${esc(fmtKg(goal))} kg</b>${left == null ? '' : left === 0 ? ' · reached' : ` · ${left > 0 ? '+' : ''}${left} kg to go`}`
+        : `${icon('target', 14)} Set a goal weight`}</button>`
   return `
     <section class="card">
       <header class="card-head"><h2>${icon('scale', 18)} Body weight</h2><button class="btn small ghost" data-act="nav" data-view="body">All ${icon('right', 14)}</button></header>
-      ${bw ? `<p class="big-num">${esc(fmtKg(bw.weight))}<small> kg</small>${delta != null ? `<span class="delta ${delta <= 0 ? 'down' : 'up'}">${delta > 0 ? '+' : ''}${delta} kg in 90 days</span>` : ''}</p>` : ''}
-      ${pts.length >= 2 ? lineChart([{ label: 'Body weight', color: 'var(--chart-1)', points: pts }], { height: 110, unit: ' kg' }) : ''}
+      ${bw ? `<p class="big-num">${esc(fmtKg(bw.weight))}<small> kg</small>${delta != null ? `<span class="delta ${(goal && bw && goal > bw.weight ? delta >= 0 : delta <= 0) ? 'down' : 'up'}">${delta > 0 ? '+' : ''}${delta} kg in 90 days</span>` : ''}</p>` : ''}
+      ${goalLine}
+      ${pts.length >= 2 ? lineChart([{ label: 'Body weight', color: 'var(--chart-1)', points: pts }, ...(goal ? [{ label: 'Goal', color: 'var(--text3)', dashed: true, points: [{ x: pts[0].x, y: goal, tip: `Goal ${fmtKg(goal)} kg` }, { x: pts[pts.length - 1].x, y: goal, tip: `Goal ${fmtKg(goal)} kg` }] }] : [])], { height: 110, unit: ' kg' }) : ''}
       <form class="bw-add" data-form="bw">
         <input name="w" inputmode="decimal" placeholder="Today's weight, kg" autocomplete="off" aria-label="Body weight in kg">
         <button class="btn soft" type="submit">Log</button>
@@ -96,27 +89,18 @@ function bwCard() {
 }
 
 export function renderToday({ isPhone }) {
-  const recent = sortedSessions().slice(0, 6)
   const left = `
     <section class="card">
       <header class="card-head"><h2>${icon('calendar', 18)} This week</h2></header>
       ${weekStrip()}
     </section>
     <section class="card">
-      <header class="card-head"><h2>${icon('zap', 18)} Muscle volume</h2></header>
+      <header class="card-head"><h2>${icon('zap', 18)} This week's sets</h2></header>
       ${holiday().on ? '<p class="muted small">Holiday mode — maintenance only needs about a third of these targets, so low bars are fine this week.</p>' : ''}
-      ${muscleBars()}
-    </section>
-    <section class="card">
-      <header class="card-head"><h2>${icon('history', 18)} Recent</h2><button class="btn small ghost" data-act="nav" data-view="history">History ${icon('right', 14)}</button></header>
-      ${recent.length ? `<div class="list">${recent.map(s => sessionRow(s)).join('')}</div>` : '<p class="muted">No sessions yet — start one above, or import your HEVY history in Settings.</p>'}
+      ${weekChart()}
     </section>`
   const right = `
     ${checkinCard({ compact: true })}
-    <section class="card">
-      <header class="card-head"><h2>${icon('heart', 18)} Recovery</h2></header>
-      ${recoveryGrid()}
-    </section>
     ${bwCard()}`
   return `
     ${hero()}

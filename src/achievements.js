@@ -1,7 +1,22 @@
 // v1's 35 achievements, same names (the seen-list is keyed by name).
 import { daysBetween, addDays } from './dates.js'
 
-export function achievementDefs({ sessions, bwLog, checkins, volOf }) {
+// Rarity, like game loot: how hard an award is to get. Colours in style.css (.r-*).
+export const TIERS = ['common', 'uncommon', 'rare', 'epic', 'legendary']
+const TIER = {
+  common: ['First Rep', '10 Sessions', '3-Day Streak', '10K Club', 'Explorer', 'Scale Habit', 'First Check-in', 'Cardio Starter'],
+  uncommon: ['25 Sessions', 'Week Warrior', 'Iron 5K', 'Specialist', 'Push × 10', 'Pull × 10', 'Leg Day × 10', 'Quad Week', 'Reflector', 'Marathon'],
+  rare: ['50 Sessions', 'Fortnight', '50K Beast', 'Titan Day', 'Experimenter', 'Full Spectrum', 'Month Grind', 'Scale Master'],
+  epic: ['Century', 'Elite 200', 'Iron Month', '100K Monster', '250K Titan', 'Dedicated'],
+  legendary: ['Legend 500', '500K Legend', 'Million Kilo'],
+}
+const tierOf = name => Object.keys(TIER).find(t => TIER[t].includes(name)) || 'common'
+
+export function achievementDefs(args) {
+  return defs(args).map(a => ({ ...a, tier: tierOf(a.name) }))
+}
+
+function defs({ sessions, bwLog, checkins, volOf }) {
   const n = sessions.length
   const vols = sessions.map(volOf)
   const vol = vols.reduce((a, v) => a + v, 0)

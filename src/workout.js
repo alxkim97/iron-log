@@ -9,6 +9,7 @@ import { openModal, confirmBox, toast, esc, icon } from './ui.js'
 import {
   state, saveSession, deleteSessions, sessionById, lastFor, bestFor, isCardio, muscles, routine, latestBw, blobOp, historyFor, queuePhotoDelete,
   activeGym, gymById, gymLoad, setCap, isMainLift, restFor, targetReps, setTargetReps,
+  overworkFor, overworkSkipped, skipOverworkToday,
 } from './store.js'
 import { EFFORT, effortPicker } from './effort.js'
 import { addPhotos, photoImg } from './photos.js'
@@ -19,8 +20,8 @@ import { dayById, dayForDate } from './routine.js'
 import { today, clock, longDate, relDay, shortDate } from './dates.js'
 import { pickExercise } from './picker.js'
 import { bodyMap, sessionLevels, muscleBreakdown } from './bodymap.js'
-import { exThumb } from './components.js'
-import { startRest, stopRest, adjustRest, restBar, restoreRest, setRestEndHandler, unlockAudio, restState } from './timer.js'
+import { exThumb, weekChart } from './components.js'
+import { startRest, stopRest, adjustRest, restBar, restoreRest, setRestEndHandler, unlockAudio, restState, enableRestAlert } from './timer.js'
 
 const LIVE_KEY = 'il_draft'
 const loadLive = () => { try { return JSON.parse(localStorage.getItem(LIVE_KEY) || 'null') } catch { return null } }
@@ -163,6 +164,21 @@ const doneSession = d => ({ exercises: d.exercises.map(e => ({ name: e.name, set
 
 const cardioLabels = name => isCardio(name) ? ['km/h', 'min'] : ['kg', 'reps']
 
+// A ticked working set heavier than last time (green "+2.5") or than ever
+// before (gold trophy). Pops once per set; redraws show it without the pop.
+const popped = new Set()
+function upBadge(e, s, d) {
+  if (!s.done || s.type === 'warmup' || isCardio(e.name)) return ''
+  const w = num(s.w)
+  if (!(w > 0)) return ''
+  const lastTop = Math.max(0, ...e.prev.filter(p => p.type !== 'warmup').map(p => p.weight))
+  const best = bestFor(e.name, d.existing ? d.id : null).maxW
+  const pr = best > 0 && w > best
+  if (!pr && !(lastTop > 0 && w > lastTop)) return ''
+  const pop = !popped.has(s.uid); popped.add(s.uid)
+  return `<span class="set-up${pr ? ' pr' : ''}${pop ? ' pop' : ''}" title="${pr ? `Heaviest ever (was ${fmtKg(best)} kg)` : `Heavier than last time (${fmtKg(lastTop)} kg)`}">${pr ? `${icon('trophy', 11)} PR` : `${icon('up', 11)}+${fmtKg(Math.round((w - lastTop) * 100) / 100)}`}</span>`
+}
+
 function exerciseCard(e, i, d) {
   const [wl, rl] = cardioLabels(e.name)
   const mu = muscles(e.name)
@@ -191,7 +207,7 @@ function exerciseCard(e, i, d) {
           <div class="set-row${s.done ? ' done' : ''}" data-set="${s.uid}">
             <button type="button" class="set-no${s.type === 'warmup' ? ' warm' : ''}" data-wk="set-type" title="Tap: warm-up / working">${s.type === 'warmup' ? 'W' : n}</button>
             <button type="button" class="set-prev" data-wk="prev-fill" ${p ? '' : 'disabled'}>${p ? esc(fmtSet(p, isCardio(e.name))) : '—'}</button>
-            <input class="set-in" data-f="w" inputmode="decimal" enterkeyhint="next" value="${esc(s.w)}" placeholder="${p ? esc(str(p.weight) || '0') : ''}" aria-label="${wl}" autocomplete="off">
+            <span class="set-w"><input class="set-in" data-f="w" inputmode="decimal" enterkeyhint="next" value="${esc(s.w)}" placeholder="${p ? esc(str(p.weight) || '0') : ''}" aria-label="${wl}" autocomplete="off">${upBadge(e, s, d)}</span>
             <input class="set-in" data-f="r" inputmode="decimal" enterkeyhint="done" value="${esc(s.r)}" placeholder="${p ? esc(str(p.reps)) : ''}" aria-label="${rl}" autocomplete="off">
             <button type="button" class="set-tick" data-wk="tick" aria-pressed="${s.done}" aria-label="Log set">${icon('check', 18)}</button>
           </div>`
@@ -236,7 +252,7 @@ function html(d) {
           <button type="button" class="ph-add" data-wk="add-photo">${icon('camera', 22)}<span>Add photo</span></button>
         </div>
       </div>
-      <label class="field">Session notes<textarea data-f="notes" rows="2" placeholder="How did it go?">${esc(d.notes)}</textarea></label>
+      ${d.notes || d.showNotes ? `<label class="field">Session notes<textarea data-f="notes" rows="2" placeholder="How did it go?">${esc(d.notes)}</textarea></label>` : '<button type="button" class="link-btn small" data-wk="show-notes">+ Session note</button>'}
       <div class="wk-danger">
         ${isLive ? `<button type="button" class="btn ghost danger-text" data-wk="discard">${icon('trash', 16)} Discard workout</button>`
           : d.existing ? `<button type="button" class="btn ghost danger-text" data-wk="delete">${icon('trash', 16)} Delete session</button>` : ''}
@@ -306,6 +322,7 @@ async function onClick(e) {
     }
     case 'set-type': { const s = setOf(ex, b); s.type = s.type === 'warmup' ? 'working' : 'warmup'; save(); return render() }
     case 'add-set': {
+      if (shown.mode === 'live' && !(await confirmOverwork([ex.name], shown.exercises))) return
       const last = ex.sets.at(-1)
       ex.sets.push({ uid: uid(), type: 'working', w: last?.w || '', r: '', done: false })
       save(); render()
@@ -349,6 +366,8 @@ async function onClick(e) {
     }
     case 'rest-adj': return adjustRest(Number(b.dataset.v))
     case 'rest-skip': return stopRest()
+    case 'rest-alert': return enableRestAlert()
+    case 'show-notes': shown.showNotes = true; render(); return modal.el.querySelector('[data-f="notes"]')?.focus()
   }
 }
 
@@ -375,9 +394,21 @@ function tick(ex, s, btn) {
   render()
 }
 
+// Warn (don't block) before adding work a muscle doesn't need: at its weekly
+// goal, trained yesterday, or 8+ sets today. One OK silences it for the day.
+export async function confirmOverwork(names, extra = []) {
+  if (overworkSkipped()) return true
+  const lines = overworkFor(names, extra)
+  if (!lines.length) return true
+  const ok = await confirmBox(`${lines.join('. ')}. Add anyway?`, { ok: 'Add anyway', danger: false })
+  if (ok) skipOverworkToday()
+  return ok
+}
+
 async function addExercise() {
   const name = await pickExercise({ exclude: shown.exercises.map(e => e.name) })
   if (!name || !shown) return
+  if (shown.mode === 'live' && !(await confirmOverwork([name], shown.exercises))) return
   shown.exercises.push(makeExercise(name, { date: shown.date, exceptId: shown.id, values: false }))
   save(); render()
   const cards = modal.el.querySelectorAll('.wk-ex')
@@ -559,6 +590,7 @@ function summary(s, prs) {
         <div><b>${esc(fmtVol(s.totalVol || 0))}</b><span>volume</span></div>
       </div>
       <div class="eff-ask"><p>How hard was it?</p>${effortPicker(s.effort, 'sum-eff')}</div>
+      <div class="sum-week"><p class="field-label">This week</p>${weekChart()}</div>
       ${prs.length ? `<ul class="pr-list">${prs.map(p => `<li>${icon('trophy', 16)}<div><b>${esc(p.name)}</b><span>${esc(p.what)}</span></div></li>`).join('')}</ul>` : ''}
       <form class="bw-quick">
         <label>Body weight<input name="w" inputmode="decimal" placeholder="${bw ? esc(fmtKg(bw.weight)) : 'kg'}" autocomplete="off"></label>

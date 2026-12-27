@@ -5,7 +5,7 @@ import { buildLibrary, makeMuscleLookup, normalizeSession, exerciseStats, MUSCLE
 import { DEFAULT_ROUTINE, cloneRoutine } from './routine.js'
 import { today, addDays, weekStart, daysBetween, dow, dowMon } from './dates.js'
 import { achievementDefs } from './achievements.js'
-import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday, phaseOf, BLOCK_START } from './planner.js'
+import { minutesPerSet, holidaySession, swapIdea, isMainEntry, GYM_EQUIPMENT, DEFAULT_HOLIDAY, planToday, phaseOf, BLOCK_START, PLAN_TARGETS, PLAN_MUSCLES } from './planner.js'
 
 const DEVICE_KEY = 'il_prefs'
 const CACHE_KEY = 'il_cache'
@@ -410,6 +410,43 @@ export function setOffDay(date, kind) {
 // have, the active gym and the rest timers. Weeks run Mon–Sun.
 export const plannedPerWeek = () => state.prefs.plannedPerWeek ?? 4
 export const planTargets = () => state.prefs.planTargets || {}
+// The weekly goal per muscle the planner aims for (defaults + your overrides).
+export const weekTargets = () => ({ ...PLAN_TARGETS, ...planTargets() })
+
+// Sets per muscle in a list of workout exercises (draft or plan entries):
+// primary 1, secondary ½. Plan entries have a number of sets, drafts a list.
+export function setsByMuscle(exercises) {
+  const out = Object.fromEntries(PLAN_MUSCLES.map(m => [m, 0]))
+  for (const e of exercises || []) {
+    const m = muscles(e.name)
+    const n = Array.isArray(e.sets) ? e.sets.filter(x => x.type !== 'warmup').length : Number(e.sets) || 0
+    if (m.primary in out) out[m.primary] += n
+    for (const s of m.secondary) if (s in out) out[s] += n / 2
+  }
+  return out
+}
+
+// Too much for a muscle? At its weekly goal already, trained hard (2+ sets)
+// yesterday, or 8+ sets today (benefit flattens past that). `extra` = the
+// workout in progress. Returns one line per muscle that's over.
+const WARN_KEY = 'il_warn_ok'
+export const overworkSkipped = () => loadJson(WARN_KEY, '') === today()
+export const skipOverworkToday = () => saveJson(WARN_KEY, today())
+export function overworkFor(names, extra = []) {
+  const t = today(), y = addDays(t, -1)
+  const week = muscleSets(weekStart(t), t), yest = muscleSets(y, y), now = muscleSets(t, t), add = setsByMuscle(extra)
+  const goal = weekTargets(), out = [], seen = new Set()
+  for (const name of names) {
+    const m = muscles(name).primary
+    if (!m || !(m in goal) || seen.has(m)) continue
+    seen.add(m)
+    const wk = round1((week[m] || 0) + add[m]), td = round1((now[m] || 0) + add[m])
+    if (wk >= goal[m]) out.push(`${m} is done for this week (${wk}/${goal[m]} sets)`)
+    else if ((yest[m] || 0) >= 2) out.push(`${m} was trained yesterday, so it hasn't had a day's rest`)
+    else if (td >= 8) out.push(`${m} already has ${td} sets today`)
+  }
+  return out
+}
 export function todaysPlan(minutes) {
   const t = today(), from = weekStart(t)
   const near = sessionsBetween(addDays(t, -2), t)

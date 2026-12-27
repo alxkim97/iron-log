@@ -8,28 +8,46 @@ import { programColor, fmtVol, fmtSet, exerciseStats } from '../model.js'
 import { sessionRow, pchip, exThumb } from '../components.js'
 import { effortPicker, effortLabel } from '../effort.js'
 
+// Phone: long lists come in pages (‹ Newer · Page N of M · Older ›).
+const PAGE = { list: 8, photos: 24 }
+function paged(items, size, on) {
+  if (!on || items.length <= size) return { items, bar: '' }
+  const pages = Math.ceil(items.length / size)
+  const p = Math.min(state.ui.hpage || 0, pages - 1)
+  return {
+    items: items.slice(p * size, (p + 1) * size),
+    bar: `<div class="pager">
+      <button type="button" class="btn small ghost" data-act="hpage" data-value="${p - 1}" ${p ? '' : 'disabled'}>${icon('left', 14)} Newer</button>
+      <span class="muted small">Page ${p + 1} of ${pages}</span>
+      <button type="button" class="btn small ghost" data-act="hpage" data-value="${p + 1}" ${p < pages - 1 ? '' : 'disabled'}>Older ${icon('right', 14)}</button>
+    </div>`,
+  }
+}
+
 export const historyTitle = () => monthYear(state.ui.month || monthStart(today()))
 
 export function renderHistory({ isPhone }) {
   const tab = state.ui.htab || 'calendar'
   const tabs = seg('htab', tab, [['calendar', 'Calendar'], ['photos', 'Photos']], 'aria-label="History view"')
-  if (tab === 'photos') return `<div class="hist-wrap">${tabs}${renderPhotos()}</div>`
+  if (tab === 'photos') return `<div class="hist-wrap">${tabs}${renderPhotos(isPhone)}</div>`
   return `<div class="hist-wrap">${tabs}${renderCalendar({ isPhone })}</div>`
 }
 
 // Every workout photo, newest first, grouped by month.
-function renderPhotos() {
+function renderPhotos(isPhone) {
   const withPhotos = sortedSessions().filter(s => s.photos?.length)
   if (!withPhotos.length) return `<div class="empty"><div class="empty-emoji">📸</div><p>No photos yet — add them during or at the end of a workout.</p></div>`
+  const all = withPhotos.flatMap(s => s.photos.map((p, i) => ({ s, p, i })))
+  const pg = paged(all, PAGE.photos, isPhone)
   const months = new Map()
-  for (const s of withPhotos) { const k = s.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(s) }
+  for (const x of pg.items) { const k = x.s.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(x) }
   return [...months].map(([k, list]) => `
     <section class="ph-month">
       <h3>${esc(monthYear(k + '-01'))}</h3>
       <div class="ph-grid">
-        ${list.flatMap(s => s.photos.map((p, i) => `<button type="button" class="ph-cell" data-act="photo" data-id="${esc(s.id)}" data-i="${i}" style="--c:${programColor(s.program)}">${photoImg(p.path)}<span>${esc(shortDate(s.date))} · ${esc(s.program)}</span></button>`)).join('')}
+        ${list.map(({ s, p, i }) => `<button type="button" class="ph-cell" data-act="photo" data-id="${esc(s.id)}" data-i="${i}" style="--c:${programColor(s.program)}">${photoImg(p.path)}<span>${esc(shortDate(s.date))} · ${esc(s.program)}</span></button>`).join('')}
       </div>
-    </section>`).join('')
+    </section>`).join('') + pg.bar
 }
 
 export function openPhoto(sessionId, i, { onOpenSession }) {
@@ -59,6 +77,7 @@ function renderCalendar({ isPhone }) {
   }
   const vol = sessions.reduce((a, s) => a + sessionVol(s), 0)
   const mins = sessions.reduce((a, s) => a + (s.duration || 0), 0)
+  const pg = paged(sessions, PAGE.list, isPhone)
   return `
     <div class="history">
       <section class="card cal-card">
@@ -77,7 +96,8 @@ function renderCalendar({ isPhone }) {
       </section>
       <section class="card">
         <header class="card-head"><h2>${sessions.length ? `${sessions.length} session${sessions.length === 1 ? '' : 's'}` : 'No sessions'}</h2></header>
-        <div class="list">${sessions.map(s => sessionRow(s)).join('') || '<p class="muted">Nothing logged this month.</p>'}</div>
+        <div class="list hist-list">${pg.items.map(s => sessionRow(s)).join('') || '<p class="muted">Nothing logged this month.</p>'}</div>
+        ${pg.bar}
       </section>
     </div>`
 }

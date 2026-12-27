@@ -1,8 +1,8 @@
-{
+﻿{
   "name": "iron-log",
-  "version": "2.11.0",
+  "version": "2.12.0",
   "private": true,
-  "description": "Iron Log — workout logger (phone gym logger, desktop, web)",
+  "description": "Iron Log â€” workout logger (phone gym logger, desktop, web)",
   "author": "Alex",
   "type": "module",
   "main": "main.cjs",
@@ -34,7 +34,7 @@
   "build": {
     "appId": "com.alex.ironlog",
     "productName": "Iron Log",
-    "copyright": "Copyright © 2026 Alex",
+    "copyright": "Copyright Â© 2026 Alex",
     "files": [
       "main.cjs",
       "preload.cjs",

@@ -300,7 +300,7 @@ a.btn { text-decoration: none; }
 .stat { background: rgba(255, 255, 255, .1); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, .16); border-radius: 14px; padding: 10px 12px; }
 .stat b { display: block; font: 700 23px/1.1 var(--font-display); white-space: nowrap; }
 .stat b small { font-size: 13px; opacity: .75; font-weight: 600; }
-.stat span { font-size: 11.5px; font-weight: 600; opacity: .8; }
+.stat span { font-size: 11.5px; font-weight: 600; opacity: .8; white-space: nowrap; }
 .today-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 
 .wstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -1086,3 +1086,71 @@ button.tl-row:hover { background: var(--surface-2); }
 /* No press-and-hold copy or text selection (typing fields still work) */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* Weekly chart (v2.12): earlier days solid, today lighter, planned striped. */
+.wchart { display: flex; flex-direction: column; gap: 7px; margin: 4px 0 6px; }
+.wc-row { display: grid; grid-template-columns: 84px 1fr 74px; align-items: center; gap: 10px; font-size: 13px; }
+.wc-name { font-weight: 600; color: var(--text2); }
+.wc-track { position: relative; height: 12px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.wc-track i { position: absolute; top: 0; bottom: 0; }
+.wc-a { left: 0; background: var(--accent); }
+.wc-b { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.wc-c { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 40%, transparent) 0 4px, transparent 4px 8px); }
+.wc-goal { width: 2px; margin-left: -1px; background: var(--text); opacity: .55; }
+.wc-row.s-ok .wc-val b, .wc-row.s-over .wc-val b { color: var(--green); }
+.wc-val { font-variant-numeric: tabular-nums; color: var(--text3); font-size: 12.5px; }
+.wc-val b { color: var(--text); font-size: 13px; }
+.wc-val em { font-style: normal; color: var(--accent-ink); }
+.wc-key { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.wc-key span { display: inline-flex; align-items: center; gap: 5px; }
+.wc-key i { position: relative; display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+.wc-key i.wc-goal { width: 2px; height: 10px; margin: 0; }
+.sum-week { text-align: left; margin: 10px 0; }
+
+/* Goal weight on the Body weight card (v2.12) */
+.bw-goal { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-2); background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+.bw-goal b { color: var(--text); }
+.bw-goal:hover { border-color: var(--accent); }
+.bw-goal-form { margin: 2px 0 10px; }
+
+/* Award rarity (v2.12): grey → green → blue → purple → gold, like game loot */
+.r-common { --rc: #8b93a1; }
+.r-uncommon { --rc: #2fb35a; }
+.r-rare { --rc: #2f86e8; }
+.r-epic { --rc: #a052ec; }
+.r-legendary { --rc: #f0a000; }
+.tier-key { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: -4px 0 10px; font-size: 12px; color: var(--text3); }
+.tier-key span { display: inline-flex; align-items: center; gap: 5px; }
+.tier-key i { width: 9px; height: 9px; border-radius: 3px; background: var(--rc); }
+.awards { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; }
+.award { padding: 9px 9px 8px; border-radius: 12px; gap: 1px; text-align: center; align-items: center; border-top: 3px solid color-mix(in srgb, var(--rc) 45%, var(--border)); }
+.award.on { border-color: color-mix(in srgb, var(--rc) 55%, var(--border)); border-top-color: var(--rc); background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 16%, var(--surface)), var(--surface)); }
+.award.on.r-legendary, .award.on.r-epic { box-shadow: 0 0 0 1px color-mix(in srgb, var(--rc) 35%, transparent), 0 4px 16px color-mix(in srgb, var(--rc) 28%, transparent); }
+.award-icon { font-size: 22px; line-height: 1.1; }
+.award b { font-size: 12px; line-height: 1.2; }
+.award span { font-size: 10.5px; line-height: 1.25; }
+.award-prog { width: 100%; height: 4px; margin-top: 4px; }
+.award-prog i { background: var(--rc); }
+.award em { font-size: 10px; }
+.ach-pop { border-color: var(--rc, var(--gold)); box-shadow: var(--shadow-lg), 0 0 24px color-mix(in srgb, var(--rc, var(--gold)) 40%, transparent); }
+.ach-pop em { color: var(--rc, var(--amber)); }
+.ach-pop .ach-icon { position: relative; display: inline-block; }
+.ach-pop.show .ach-icon { animation: ach-bounce .7s var(--ease) .25s both; }
+.ach-spark { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 2px; background: var(--rc, var(--gold)); opacity: 0; pointer-events: none; }
+.ach-pop.show .ach-spark { animation: ach-spark .8s ease-out .3s both; }
+.ach-spark:nth-child(3n) { background: #fff; }
+@keyframes ach-bounce { 0% { transform: scale(.4) } 55% { transform: scale(1.35) rotate(-8deg) } 100% { transform: scale(1) } }
+@keyframes ach-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0) } 100% { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)) scale(.4) } }
+
+/* Heavier than last time / best ever, next to the set (v2.12) */
+.set-w { position: relative; display: block; min-width: 0; }
+.set-w .set-in { width: 100%; }
+.set-up { position: absolute; right: -6px; top: -8px; z-index: 1; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px 1px 4px; border-radius: 999px; font-size: 10.5px; font-weight: 750; line-height: 16px; color: #fff; background: #2fb35a; box-shadow: 0 2px 6px rgb(0 0 0 / .18); pointer-events: none; }
+.set-up.pr { background: linear-gradient(135deg, #f7c948, #e09000); color: #3b2500; }
+.set-up.pop { animation: set-pop .6s var(--ease) both; }
+@keyframes set-pop { 0% { transform: scale(0) } 60% { transform: scale(1.3) } 100% { transform: scale(1) } }
+@media (prefers-reduced-motion: reduce) { .set-up.pop, .ach-pop.show .ach-icon, .ach-pop.show .ach-spark { animation: none } }
+
+/* History pages on the phone (v2.12) */
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.pager .btn[disabled] { opacity: .35; }

@@ -91,7 +91,6 @@ export function renderBody() {
             <button class="btn primary" type="submit">Log weight</button>
           </form>
         </section>
-        ${measureCard()}
         <section class="card">
           <header class="card-head"><h2>Entries</h2><span class="muted small">${list.length}</span></header>
           <div class="table-list">

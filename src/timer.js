@@ -1,9 +1,9 @@
 // Rest timer. Runs off an end timestamp, so a locked phone or a reload picks
 // up where it should be. Updates any .rest-bar in the DOM; beeps + buzzes at 0.
-import { state } from './store.js'
+import { state, saveDevice } from './store.js'
 import { clock } from './dates.js'
-import { icon } from './ui.js'
-import { pushSupported, pushRest, moveRest, cancelRest } from './restPush.js'
+import { icon, toast } from './ui.js'
+import { pushSupported, pushRest, moveRest, cancelRest, enablePush } from './restPush.js'
 
 let rest = null        // { id, endsAt, total }
 const pushOn = () => state.device.push && state.device.notify && pushSupported()
@@ -89,8 +89,28 @@ function restDone() {
 export function startRest(secs) {
   if (!secs) return
   rest = { id: Date.now().toString(36), endsAt: Date.now() + secs * 1000, total: secs }
-  if (pushOn()) pushRest(rest.id, rest.endsAt).catch(e => console.warn('rest push', e))
+  if (pushOn()) sendPush()
   run()
+}
+// A failed push used to be silent: say so, so a closed app isn't trusted to ping.
+let pushWarned = 0
+function sendPush() {
+  pushRest(rest.id, rest.endsAt).catch(e => {
+    console.warn('rest push', e)
+    if (Date.now() - pushWarned > 10 * 60_000) { pushWarned = Date.now(); toast(`Rest alert couldn't be set: ${e.message || 'no connection'}`) }
+  })
+}
+// "Alert me" on the rest bar: turns on notifications + push from inside the
+// tap (iOS only asks for permission in a gesture), then covers this rest.
+export const canAlert = () => pushSupported() && !pushOn()
+export async function enableRestAlert() {
+  const p = await enableNotify()
+  if (p !== 'granted') return toast(p === 'unsupported' ? "This browser can't show notifications" : 'Notifications are blocked: allow them for Iron Log in the phone settings')
+  saveDevice({ notify: true })
+  try { await enablePush(); saveDevice({ push: true }) } catch (e) { saveDevice({ push: false }); return toast(e.message || 'Could not turn on rest alerts') }
+  if (rest) sendPush()
+  paint()
+  toast("Rest alerts on: you'll get a ping with the app closed")
 }
 export function restoreRest(r) {
   rest = r && r.endsAt > Date.now() ? r : null
@@ -137,6 +157,7 @@ export function restBar() {
     <span class="rest-label">${icon('timer', 18)} Rest</span>
     <b class="rest-time">${rest ? clock((rest.endsAt - Date.now()) / 1000) : ''}</b>
     <div class="rest-btns">
+      <button type="button" class="btn small ghost rest-alert" data-wk="rest-alert" title="Ping me when rest is over, even with the app closed" ${canAlert() ? '' : 'hidden'}>${icon('bell', 16)} Alert me</button>
       <button type="button" class="btn small ghost" data-wk="rest-adj" data-v="-15">−15</button>
       <button type="button" class="btn small ghost" data-wk="rest-adj" data-v="15">+15</button>
       <button type="button" class="btn small soft" data-wk="rest-skip">Skip</button>
@@ -148,6 +169,7 @@ function paint() {
   for (const bar of document.querySelectorAll('.rest-bar')) {
     if (!rest) { bar.hidden = true; continue }
     bar.hidden = false
+    const al = bar.querySelector('.rest-alert'); if (al) al.hidden = !canAlert()
     const left = Math.max(0, (rest.endsAt - Date.now()) / 1000)
     bar.querySelector('.rest-time').textContent = clock(Math.ceil(left))
     bar.querySelector('.rest-fill').style.transform = `scaleX(${Math.min(1, left / rest.total)})`

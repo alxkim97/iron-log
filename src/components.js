@@ -2,7 +2,8 @@
 // and the one delegated click handler in main.js.
 import { esc, icon } from './ui.js'
 import { programColor, MUSCLES, fmtVol, fmtKg } from './model.js'
-import { sessionVol, muscleSets, lastTrained, routine, sortedSessions, isCardio, muscles, holiday } from './store.js'
+import { sessionVol, muscleSets, lastTrained, routine, sortedSessions, isCardio, muscles, holiday, weekTargets, setsByMuscle } from './store.js'
+import { PLAN_MUSCLES } from './planner.js'
 import { exIcon } from './bodymap.js'
 import { today, weekStart, addDays, relDay, daysBetween, DOW_SHORT } from './dates.js'
 
@@ -62,6 +63,29 @@ export function muscleBars(from = weekStart(today()), to = today()) {
     </div>`
   }).join('')}</div>
   <p class="muted small">Working sets this week · secondary muscles count half · shaded band = target range.</p>`
+}
+
+// This week per muscle against its goal: earlier days solid, today lighter
+// (it turns solid tomorrow), and `plan` (exercises not done yet) striped.
+// `extra` = a workout in progress or just saved that isn't in the log yet.
+export function weekChart({ plan = null, extra = null } = {}) {
+  const t = today(), ws = weekStart(t)
+  const before = t > ws ? muscleSets(ws, addDays(t, -1)) : {}
+  const now = muscleSets(t, t), more = extra ? setsByMuscle(extra) : {}, todo = plan ? setsByMuscle(plan) : {}
+  const goal = weekTargets()
+  const r = n => Math.round(n * 10) / 10
+  return `<div class="wchart">${PLAN_MUSCLES.map(m => {
+    const a = before[m] || 0, b = (now[m] || 0) + (more[m] || 0), c = todo[m] || 0, g = goal[m] || 1
+    const scale = Math.max(g * 1.25, a + b + c, 1), pct = v => (v / scale) * 100
+    const total = r(a + b + c)
+    const st = total >= g ? (total > g + 0.01 ? 'over' : 'ok') : a + b + c > 0 ? 'mid' : 'none'
+    return `<div class="wc-row s-${st}" title="${esc(`${m}: ${r(a)} earlier this week${b ? ` + ${r(b)} today` : ''}${c ? ` + ${r(c)} planned` : ''} · goal ${g}`)}">
+      <span class="wc-name">${m}</span>
+      <span class="wc-track"><i class="wc-a" style="width:${pct(a)}%"></i><i class="wc-b" style="left:${pct(a)}%;width:${pct(b)}%"></i><i class="wc-c" style="left:${pct(a + b)}%;width:${pct(c)}%"></i><i class="wc-goal" style="left:${pct(g)}%"></i></span>
+      <span class="wc-val"><b>${total}</b>/${g}${b + c ? ` <em>+${r(b + c)}</em>` : ''}</span>
+    </div>`
+  }).join('')}</div>
+  <p class="wc-key muted small"><span><i class="wc-a"></i>Earlier this week</span><span><i class="wc-b"></i>Today</span>${plan ? '<span><i class="wc-c"></i>Planned</span>' : ''}<span><i class="wc-goal"></i>Goal</span></p>`
 }
 
 export function recoveryGrid() {
