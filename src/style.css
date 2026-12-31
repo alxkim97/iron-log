@@ -497,12 +497,12 @@ a.btn { text-decoration: none; }
 .cols { padding-bottom: 20px; }
 .colb:hover i, .colb:focus i { filter: brightness(1.1); }
 .colb::after {
-  content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 5;
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5;
   background: var(--surface); border: 1px solid var(--border-2); border-radius: 8px; padding: 5px 8px; box-shadow: var(--shadow-md);
   font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s;
 }
-.colb:first-child::after { left: 0; transform: none; }
-.colb:last-child::after { left: auto; right: 0; transform: none; }
+/* Right half opens leftwards: even hidden, a label past the edge made the page scroll sideways. */
+.colb.tip-l::after { left: auto; right: 0; }
 .colb:hover::after, .colb:focus::after { opacity: 1; }
 
 .hbars { display: flex; flex-direction: column; gap: 8px; }

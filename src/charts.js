@@ -103,7 +103,7 @@ export function columns(items, { height = 140, color = 'var(--chart-1)', target 
         ${ticks.map(t => `<b class="lc-grid" style="bottom:${(t / hi) * 100}%"></b>`).join('')}
         ${target ? `<b class="cols-target" style="bottom:${(target / hi) * 100}%"></b>` : ''}
         ${items.map((it, i) => `
-          <div class="colb${it.dim ? ' dim' : ''}" tabindex="0" data-tip="${esc(it.tip || `${it.label}: ${compact(it.v)}`)}">
+          <div class="colb${i < items.length * 0.42 ? '' : ' tip-l'}${it.dim ? ' dim' : ''}" tabindex="0" data-tip="${esc(it.tip || `${it.label}: ${compact(it.v)}`)}">
             <i style="height:${(it.v / hi) * 100}%;--c:${it.color || color}"></i>
             <span>${i % labelEvery === 0 ? esc(it.label) : ''}</span>
           </div>`).join('')}
