@@ -28,6 +28,7 @@ import { addPhotos, viewPhotos } from './photos.js'
 import { renderSettings, syncLine, PREFS_SQL, PHOTOS_SQL } from './views/settings.js'
 import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen, confirmOverwork } from './workout.js'
 import { weekChart } from './components.js'
+import { openMuscle } from './musclesheet.js'
 import { importHevy, importBackup, exportBackup, exportCsv, exportForHevy } from './importer.js'
 import { sortedDays } from './routine.js'
 import { programColor, fmtKg } from './model.js'
@@ -472,6 +473,7 @@ root.addEventListener('click', async e => {
     case 'nav': return setView(view)
     case 'start': return liveDraft() ? resume() : timeSheet(el.dataset.day)
     case 'start-sheet': return liveDraft() ? resume() : timeSheet()
+    case 'muscle': return openMuscle(name)
     case 'time-sheet': return liveDraft() ? resume() : timeSheet()
     case 'catchup-sheet': return catchupSheet()
     case 'resume': return resume()

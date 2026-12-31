@@ -50,6 +50,24 @@ export function bodyMap(levels, { size = 'md' } = {}) {
   return `<div class="bm bm-${size}">${figure('f', FRONT_VIEW, levels, 'Front')}${figure('b', BACK_VIEW, levels, 'Back')}</div>`
 }
 
+// This week against each muscle's goal: stronger = closer, green = reached.
+// Every muscle is tappable (data-act="muscle").
+export function weekMap(sets, goals) {
+  const part = (v, view, label) => `<figure class="bm-fig">
+    <svg viewBox="${view}" role="img" aria-label="${label}: sets this week against the goal">${Object.keys(VIEWS[v]).map(slug => {
+      const href = `href="#bm-${v}-${slug}"`
+      if (slug === 'hair') return `<use ${href} class="bm-hair"/>`
+      const m = OWNER[slug]
+      if (!m) return `<use ${href} class="bm-p"/>`
+      const n = sets[m] || 0, goal = goals[m] || 1
+      const cls = n >= goal ? ' on met' : n > 0 ? ' on' : ''
+      return `<use ${href} class="bm-p tap${cls}" style="--o:${opacity(n / goal)}" data-act="muscle" data-name="${esc(m)}"><title>${esc(`${m}: ${round1(n)} of ${goal} sets`)}</title></use>`
+    }).join('')}</svg>
+    <figcaption>${label}</figcaption>
+  </figure>`
+  return `<div class="bm bm-week">${part('f', FRONT_VIEW, 'Front')}${part('b', BACK_VIEW, 'Back')}</div>`
+}
+
 // Exercise icon: the one view and half of the body where its main muscle is.
 const CROP = {
   upperFront: ['f', '120 228 490 490'], upperBack: ['b', '835 215 497 497'],

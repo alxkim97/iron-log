@@ -1,9 +1,10 @@
 import { esc, icon } from '../ui.js'
-import { state, sortedSessions, sessionVol, weekStreak, latestBw, sessionsBetween, holiday, todaysHoliday, activeGym, plannedPerWeek, claudeNotes } from '../store.js'
+import { state, sortedSessions, sessionVol, weekStreak, latestBw, sessionsBetween, holiday, todaysHoliday, activeGym, plannedPerWeek, claudeNotes, muscleSets, weekTargets } from '../store.js'
 import { today, weekStart, addDays, longDate, clock, relDay } from '../dates.js'
 import { fmtVol, fmtKg, programColor } from '../model.js'
 import { liveSummary } from '../workout.js'
 import { weekStrip, weekChart } from '../components.js'
+import { weekMap } from '../bodymap.js'
 import { lineChart } from '../charts.js'
 import { checkinCard } from './body.js'
 
@@ -121,7 +122,8 @@ export function renderToday({ isPhone }) {
     <section class="card">
       <header class="card-head"><h2>${icon('zap', 18)} This week's sets</h2></header>
       ${holiday().on ? '<p class="muted small">Holiday mode — maintenance only needs about a third of these targets, so low bars are fine this week.</p>' : ''}
-      ${weekChart()}
+      ${weekMap(muscleSets(weekStart(today()), today()), weekTargets())}
+      ${weekChart({ tap: true })}
     </section>`
   const right = `
     ${checkinCard({ compact: true })}

@@ -1178,3 +1178,29 @@ input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; u
 /* History pages on the phone (v2.12) */
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .pager .btn[disabled] { opacity: .35; }
+
+/* Weekly muscle map + muscle sheet (v2.16) */
+.bm-week { gap: 22px; margin: 2px 0 14px; }
+.bm-week .bm-fig { width: 42%; max-width: 170px; }
+.bm-p.met { fill: var(--green); }
+.bm-p.tap { cursor: pointer; pointer-events: all; }
+.bm-p.tap:hover { stroke: var(--text); stroke-width: 1.4; }
+button.wc-row { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; color: inherit; cursor: pointer; }
+button.wc-row:hover .wc-name { color: var(--text); }
+.ms { display: flex; flex-direction: column; gap: 18px; }
+.ms .field-label { margin-bottom: 6px; }
+.ms-top { display: flex; align-items: baseline; gap: 8px; color: var(--text2); }
+.ms-top b { font-size: 34px; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums; }
+.ms-top em { margin-left: auto; font-style: normal; font-weight: 650; color: var(--accent-ink); }
+.ms-top.met b, .ms-top.met em { color: var(--green); }
+.ms-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 5px 0; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.ms-row:last-child { border-bottom: 0; }
+.ms-row span { flex: 1; min-width: 0; font-weight: 600; }
+.ms-row em { font-style: normal; font-size: 13px; color: var(--text3); white-space: nowrap; }
+.mv ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.modal-body > .mv { margin-bottom: 16px; }
+.ms > .mv { margin-bottom: 0; }
+.sum-stretch { text-align: left; margin: 10px 0; font-size: 14px; }
+.sum-stretch summary { cursor: pointer; font-weight: 650; padding: 8px 0; }
+.sum-stretch ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.sum-stretch li b { display: block; font-size: 12.5px; color: var(--text3); }

@@ -10,6 +10,7 @@ import {
   state, saveSession, deleteSessions, sessionById, lastFor, bestFor, isCardio, muscles, routine, latestBw, blobOp, historyFor, queuePhotoDelete,
   activeGym, gymById, gymLoad, setCap, isMainLift, restFor, targetReps, setTargetReps,
   overworkFor, overworkSkipped, skipOverworkToday,
+  setsByMuscle,
 } from './store.js'
 import { EFFORT, effortPicker } from './effort.js'
 import { addPhotos, photoImg } from './photos.js'
@@ -21,6 +22,8 @@ import { today, clock, longDate, relDay, shortDate } from './dates.js'
 import { pickExercise } from './picker.js'
 import { bodyMap, sessionLevels, muscleBreakdown } from './bodymap.js'
 import { exThumb, weekChart } from './components.js'
+import { movesBlock } from './musclesheet.js'
+import { warmupFor, stretchFor } from './warmups.js'
 import { startRest, stopRest, adjustRest, restBar, restoreRest, setRestEndHandler, unlockAudio, restState, enableRestAlert } from './timer.js'
 
 const LIVE_KEY = 'il_draft'
@@ -202,6 +205,19 @@ function infoLines(e) {
   return out
 }
 
+// Warm-up moves, only on the workout's first exercise for that muscle.
+function warmupBlock(ex) {
+  const m = muscles(ex.name).primary
+  return shown.exercises.find(e => muscles(e.name).primary === m) === ex ? movesBlock('Warm-up', warmupFor(m)) : ''
+}
+
+// Finish card: one stretch for each of the (up to 4) most trained muscles.
+function stretchBlock(exercises) {
+  const top = Object.entries(setsByMuscle(exercises)).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1]).slice(0, 4)
+  if (!top.length) return ''
+  return `<details class="sum-stretch"><summary>Stretches for today</summary><ul>${top.map(([m]) => `<li><b>${esc(m)}</b> ${esc(stretchFor(m)[0])}</li>`).join('')}</ul></details>`
+}
+
 function exerciseCard(e, i, d) {
   const [wl, rl] = cardioLabels(e.name)
   const mu = muscles(e.name)
@@ -378,7 +394,7 @@ async function onClick(e) {
     case 'add-ex': return addExercise()
     case 'ex-menu': return exerciseMenu(ex)
     case 'range': return rangeSheet(ex)
-    case 'guide': return openGuide(ex.name, { info: shown.mode === 'live' ? infoLines(ex) : [] })
+    case 'guide': return openGuide(ex.name, shown.mode === 'live' ? { info: infoLines(ex), extra: warmupBlock(ex) } : {})
     case 'map': return openModal(`
       <header class="modal-head"><div><p class="eyebrow">This workout so far</p><h2>${(n => `${n} set${n === 1 ? '' : 's'} logged`)(shown.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0))}</h2></div><button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button></header>
       <div class="modal-body">${muscleBreakdown(doneSession(shown), muscles, '<p class="muted">Tick a set and the muscles it works light up here.</p>')}</div>`, { cls: 'small' })
@@ -636,6 +652,7 @@ function summary(s, prs) {
       </div>
       <div class="eff-ask"><p>How hard was it?</p>${effortPicker(s.effort, 'sum-eff')}</div>
       <div class="sum-week"><p class="field-label">This week</p>${weekChart()}</div>
+      ${stretchBlock(s.exercises)}
       ${prs.length ? `<ul class="pr-list">${prs.map(p => `<li>${icon('trophy', 16)}<div><b>${esc(p.name)}</b><span>${esc(p.what)}</span></div></li>`).join('')}</ul>` : ''}
       <form class="bw-quick">
         <label>Body weight<input name="w" inputmode="decimal" placeholder="${bw ? esc(fmtKg(bw.weight)) : 'kg'}" autocomplete="off"></label>
