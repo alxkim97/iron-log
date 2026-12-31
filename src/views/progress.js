@@ -1,10 +1,11 @@
 import { esc, icon, seg } from '../ui.js'
-import { state, exerciseIndex, historyFor, muscles, isCardio, sortedSessions, sessionVol, achievements, plannedPerWeek } from '../store.js'
+import { state, exerciseIndex, historyFor, muscles, isCardio, sortedSessions, sessionVol, achievements, plannedPerWeek, latestBw } from '../store.js'
 import { today, addDays, weekStart, shortDate, fullDate, agoDays, DOW_MON, monthShort } from '../dates.js'
 import { fmtKg, fmtVol, fmtSet, round1, programColor, PROGRAMS } from '../model.js'
 import { lineChart, columns } from '../charts.js'
 import { guideBlock } from '../guideview.js'
 import { exThumb } from '../components.js'
+import { MILESTONES, milestoneFor } from '../milestones.js'
 import { TIERS } from '../achievements.js'
 
 const TABS = [['stats', 'Stats'], ['exercises', 'Exercises'], ['awards', 'Awards']]
@@ -35,6 +36,27 @@ function exerciseList() {
     </div>`
 }
 
+// ── Body-weight milestones ──
+const x2 = n => String(Math.round(n * 100) / 100)
+function milestoneOf(h) {
+  const bw = latestBw()?.weight
+  return h ? milestoneFor(h.name, Math.max(0, ...h.entries.map(e => e.st.e1rm)), bw) : null
+}
+const milestoneBody = m => `
+  <span class="ml-steps">${m.steps.map((x, i) => `<i class="${i < m.reached ? 'on' : i === m.reached ? 'next' : ''}">${x2(x)}×</i>`).join('')}</span>
+  <span class="ml-next">${m.next ? `Next ${x2(m.next.x)}×: ${fmtKg(m.next.kg)} kg max, about ${fmtKg(m.next.set)} kg × ${m.next.reps}` : 'All steps reached'}</span>`
+const milestoneNote = () => `<p class="muted small">Best estimated max ÷ your body weight (${fmtKg(latestBw().weight)} kg). The app's own goals, not a ranking.</p>`
+
+function milestonesCard() {
+  const rows = Object.keys(MILESTONES).map(k => historyFor(k)).map(h => [h, milestoneOf(h)]).filter(([, m]) => m)
+  if (!rows.length) return ''
+  return `<section class="card">
+      <header class="card-head"><h2>${icon('target', 18)} Body-weight milestones</h2></header>
+      <div class="ml-list">${rows.map(([h, m]) => `<button type="button" class="ml-row" data-act="exercise" data-name="${esc(h.name)}"><span class="ml-top"><b>${esc(h.name)}</b><em>${m.ratio.toFixed(2)}×</em></span>${milestoneBody(m)}</button>`).join('')}</div>
+      ${milestoneNote()}
+    </section>`
+}
+
 const RANGES = [['180', '6 mo'], ['365', '1 yr'], ['all', 'All']]
 
 function exerciseDetail(name, isPhone) {
@@ -49,6 +71,7 @@ function exerciseDetail(name, isPhone) {
   const bestE1 = all.reduce((a, e) => e.st.e1rm > (a?.st.e1rm || 0) ? e : a, null)
   const bestVol = all.reduce((a, e) => e.st.vol > (a?.st.vol || 0) ? e : a, null)
   const mu = muscles(h.name)
+  const mile = milestoneOf(h)
   const series = cardio
     ? [{ label: 'Minutes', color: 'var(--chart-1)', points: entries.map(e => ({ x: e.date, y: e.st.reps, tip: `${fmtKg(e.st.reps)} min` })) }]
     : [
@@ -75,6 +98,11 @@ function exerciseDetail(name, isPhone) {
         <header class="card-head"><h2>${cardio ? 'Minutes per session' : 'Strength over time'}</h2>${seg('ex-range', range, RANGES)}</header>
         ${lineChart(series, { height: 220, unit: cardio ? ' min' : ' kg' })}
       </section>
+      ${mile ? `<section class="card">
+        <header class="card-head"><h2>${icon('target', 18)} Body-weight milestones</h2><b>${mile.ratio.toFixed(2)}×</b></header>
+        <div class="ml-row">${milestoneBody(mile)}</div>
+        ${milestoneNote()}
+      </section>` : ''}
       <section class="card">
         <header class="card-head"><h2>${icon('info', 18)} How to</h2></header>
         ${guideBlock(h.name)}
@@ -135,6 +163,7 @@ function stats() {
       <div class="tile"><span>Time trained</span><b>${Math.round(hours)}<small> h</small></b><em>logged durations</em></div>
       <div class="tile"><span>Per week</span><b>${round1(last12)}</b><em>avg, last 12 weeks</em></div>
     </div>
+    ${milestonesCard()}
     <div class="two-col">
       <section class="card">
         <header class="card-head"><h2>Sessions per week</h2><span class="muted small">line = ${planned} planned</span></header>

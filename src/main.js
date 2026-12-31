@@ -11,7 +11,7 @@ import { fitToTime, isMainEntry, exerciseMinutes, pickDay, easeBack, applyEaseBa
 import { enableNotify } from './timer.js'
 import { pushSupported, enablePush, testPush, REST_PUSH_SQL } from './restPush.js'
 import { dayById } from './routine.js'
-import { today, addMonths, monthStart, clock, relDay, daysBetween, dow } from './dates.js'
+import { shortDate, today, addMonths, monthStart, clock, relDay, daysBetween, dow } from './dates.js'
 import { esc, icon, toast, closeTopModal, modalOpen, openModal, seg } from './ui.js'
 import { applyTheme } from './theme.js'
 import { mountClaudeAccess, loadClaudeStatus, claudeBanner, claudeConnected, stopClaudeEditing, renderClaudeLog } from './claudeAccess.js'
@@ -26,9 +26,10 @@ import { renderRoutine, editDay, resetRoutine, planBuilder, loadAB } from './vie
 import { renderExercises, editExercise, gymPhotos } from './views/exercises.js'
 import { addPhotos, viewPhotos } from './photos.js'
 import { renderSettings, syncLine, PREFS_SQL, PHOTOS_SQL } from './views/settings.js'
-import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen, confirmOverwork } from './workout.js'
+import { initWorkout, startWorkout, resume, newSession, editSession, liveDraft, liveSummary, workoutOpen, confirmOverwork, planRows } from './workout.js'
 import { weekChart } from './components.js'
 import { openMuscle } from './musclesheet.js'
+import { planText } from './planText.js'
 import { importHevy, importBackup, exportBackup, exportCsv, exportForHevy } from './importer.js'
 import { sortedDays } from './routine.js'
 import { programColor, fmtKg } from './model.js'
@@ -347,7 +348,7 @@ function timeSheet(preDayId = null) {
         ${weekChart({ plan: fit.exercises })}
         <p class="muted small">About ${fit.minutes} min.${smart && fit.exercises.some(x => x.superset) ? ' Superset: A1 then A2, rest ~75 s, repeat.' : smart && fit.exercises.some(x => /Pair with/.test(x.notes || '')) ? ' Paired exercises: alternate one set of each.' : ''}${!smart ? ' Less important exercises drop off first.' : ''}</p>
         ${v.others ? '' : '<button type="button" class="link-btn small" data-t="others">Other workouts</button>'}
-        <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">More options</button></div>
+        <div class="row-gap"><button type="button" class="btn primary" data-t="go">${icon('play', 16)} Start ${esc(day.name)}</button><button type="button" class="btn ghost" data-t="manual">More options</button><button type="button" class="icon-btn" data-t="share" title="Share as text" aria-label="Share as text">${icon('share', 18)}</button></div>
       </div>`
   }
   m.el.addEventListener('click', async e => {
@@ -360,6 +361,12 @@ function timeSheet(preDayId = null) {
     if (b.dataset.t === 'manual') { m.close(true); return startSheet() }
     if (b.dataset.t === 'off') { m.close(true); setOffDay(today(), b.dataset.kind); return toast(b.dataset.kind === 'sick' ? 'Marked sick — get well soon. Streak is safe.' : 'Marked as a rest day.') }
     const { day, fit } = plan()
+    if (b.dataset.t === 'share') {
+      return shareText(planText({
+        title: day.name, date: shortDate(today()), minutes: fit.minutes,
+        note: v.ease && eb ? `Go ~${eb.pct}% lighter than the kg below.` : '', rows: planRows(fit.exercises),
+      }))
+    }
     if (day.id !== 'smart' && !(await confirmOverwork(fit.exercises.map(x => x.name)))) return
     m.close(true)
     startWorkout({ custom: fit.exercises.map(x => ({ name: x.name, entry: x })), title: day.name, program: day.program })
@@ -369,6 +376,14 @@ function timeSheet(preDayId = null) {
     if (e.target.id === 'tm-mix') { v.mix = e.target.checked; draw() }
   })
   draw()
+}
+
+// Phone: the share menu. Desktop (or no share menu): the clipboard.
+async function shareText(text) {
+  if (isPhone() && navigator.share) {
+    try { return await navigator.share({ text }) } catch (e) { if (e.name === 'AbortError') return }
+  }
+  try { await navigator.clipboard.writeText(text); toast('Plan copied') } catch { toast("Couldn't copy the plan") }
 }
 
 // ── Adjust a routine day: gym, time box, lagging-muscle swap ──
@@ -491,7 +506,7 @@ root.addEventListener('click', async e => {
       return render()
     }
     case 'ptab': state.ui.ptab = value; return render()
-    case 'exercise': state.ui.exercise = name || null; state.ui.exAll = false; if (state.view !== 'progress') { state.view = 'progress'; state.ui.ptab = 'exercises' } render(); if (isPhone()) window.scrollTo(0, 0); return
+    case 'exercise': state.ui.exercise = name || null; state.ui.exAll = false; state.view = 'progress'; state.ui.ptab = 'exercises'; render(); if (isPhone()) window.scrollTo(0, 0); return
     case 'ex-range': state.ui.exRange = value; return render()
     case 'ex-all': state.ui.exAll = true; return render()
     case 'bw-range': state.ui.bwRange = value; return render()

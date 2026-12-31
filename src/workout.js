@@ -84,6 +84,20 @@ function makeExercise(name, { entry = null, date = today(), exceptId = null, cou
   }
 }
 
+// Rows for planText: the weight is the one the kg box would suggest (next
+// step up, else last time's heaviest working set).
+export const planRows = entries => entries.map(entry => {
+  const cardio = isCardio(entry.name)
+  const x = makeExercise(entry.name, { entry })
+  const r = x.range
+  const top = Math.max(0, ...x.prev.filter(s => s.type !== 'warmup').map(s => s.weight))
+  return {
+    name: entry.name, ss: entry.superset || '', sets: cardio ? 0 : entry.sets,
+    reps: cardio || !r ? entry.reps || '' : r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`,
+    kg: cardio ? 0 : x.suggest || top,
+  }
+})
+
 // ── Entry points ──
 // `custom` is a picked list of { name, entry } (catch-up sheet, Holiday
 // mode) — not tied to any single routine day, so it gets its own title
